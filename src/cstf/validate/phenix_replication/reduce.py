@@ -26,10 +26,23 @@ Usage:
     python reduce.py --check   # report which backend is available
 """
 
+<<<<<<< Updated upstream
 import argparse
 import shutil
 import subprocess
 import sys
+=======
+from __future__ import annotations
+
+from pathlib import Path
+
+from iotbx.data_manager import DataManager
+
+from cstf.validate.base import Entry, chem_data_missing, ValidationStep
+from cstf.validate.phenix_replication.clashscore import add_hydrogens
+
+NOFLIP_PREFERENCE_MAGNITUDE = 9999.0
+>>>>>>> Stashed changes
 
 
 def _try_api_backend(model_path, out_path, mode="nuclear"):
@@ -47,8 +60,17 @@ def _try_api_backend(model_path, out_path, mode="nuclear"):
         import iotbx.pdb
         import mmtbx.model
 
+<<<<<<< Updated upstream
         pdb_input = iotbx.pdb.input(file_name=model_path)
         model = mmtbx.model.manager(model_input=pdb_input)
+=======
+    @classmethod
+    def missing_requirements(cls) -> str | None:
+        return chem_data_missing()
+
+    def output_dir(self, entry: Entry) -> Path:
+        return entry.molprobity_dir
+>>>>>>> Stashed changes
 
         # Strip any existing H before re-adding, matching phenix.reduce's
         # default behavior of a clean re-placement.

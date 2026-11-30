@@ -50,7 +50,12 @@ from matplotlib.figure import Figure
 from matplotlib.gridspec import GridSpec, GridSpecFromSubplotSpec
 from matplotlib.lines import Line2D
 from matplotlib.ticker import MultipleLocator
+<<<<<<< Updated upstream
 from matplotlib.patches import Patch
+=======
+
+from cstf.validate.base import Entry, chem_data_missing, ValidationStep
+>>>>>>> Stashed changes
 
 log = logging.getLogger(__name__)
 
@@ -224,8 +229,97 @@ def _find_reference_dir() -> Optional[Path]:
         import libtbx.load_env  # noqa: F401  -- this is what defines libtbx.env
         import libtbx
 
+<<<<<<< Updated upstream
         p = libtbx.env.find_in_repositories(
             relative_path="chem_data/rotarama_data", optional=True
+=======
+
+@dataclass
+class Residue:
+    """One residue column of the strip chart.
+
+    Args:
+        key: ``(chain, resseq, icode)``.
+        resname: Residue name.
+        b_mean: Mean B-factor of its atoms.
+    """
+
+    key: Key
+    resname: str = ""
+    b_mean: Optional[float] = None
+
+    @property
+    def label(self) -> str:
+        """Residue number with insertion code, e.g. ``"52A"``."""
+        return f"{self.key[1]}{self.key[2]}"
+
+
+@dataclass
+class Track:
+    """One row of the per-residue strip chart."""
+
+    name: str
+    levels: Dict[Key, int] = field(default_factory=dict)
+    default: int = NA
+
+    def level(self, key: Key) -> int:
+        """Severity of one residue on this track.
+
+        Args:
+            key: ``(chain, resseq, icode)``.
+
+        Returns:
+            ``NA``, ``OK``, ``WARN`` or ``OUTLIER``.
+        """
+        return self.levels.get(key, self.default)
+
+
+class ChartsStep(ValidationStep):
+    """Create Ramachandran and per-residue MolProbity charts."""
+
+    name = "charts"
+
+    @classmethod
+    def missing_requirements(cls) -> str | None:
+        return chem_data_missing()
+
+    def output_dir(self, entry: Entry) -> Path:
+        return entry.molprobity_dir
+
+    def targets(self, entry: Entry) -> tuple[Path, Path]:
+        """Paths of the Ramachandran and multichart PDFs.
+
+        Args:
+            entry: The entry.
+
+        Returns:
+            ``(rama_pdf, multichart_pdf)``.
+        """
+        return (entry.molprobity_dir / f"{entry.pdb_id}_rama.pdf",
+                entry.molprobity_dir / f"{entry.pdb_id}_multichart.pdf")
+
+    def is_complete(self, entry: Entry) -> bool:
+        return all(target.is_file() for target in self.targets(entry))
+
+    def execute(self, entry: Entry):
+        import iotbx.pdb
+
+        from cstf.validate.phenix_replication.molprobity import run_molprobity
+
+        result = entry.results.get("molprobity")
+        if result is None:  # charts run on their own: compute MolProbity once
+            result = run_molprobity(entry.model_path)
+            entry.results["molprobity"] = result
+        hierarchy = iotbx.pdb.input(file_name=str(entry.model_path)).construct_hierarchy()
+        rama_pdf, multichart_pdf = self.targets(entry)
+        points = rama_points(result.ramalyze)
+        written = {"rama": plot_ramachandran(points, rama_pdf, entry.pdb_id)}
+        tracks = [rama_track(points), rotamer_track(result.rotalyze), cbeta_track(result.cbetadev),
+                  clash_track(result.clashes), cablam_track(getattr(result, "cablam", None)
+                                                            or entry.results.get("cablam"))]
+        written["multichart"] = plot_multichart(
+            residues_from_hierarchy(hierarchy), [t for t in tracks if t], multichart_pdf, entry.pdb_id
+>>>>>>> Stashed changes
         )
         if p:
             return Path(str(p))

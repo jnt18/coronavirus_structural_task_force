@@ -17,7 +17,13 @@ import io
 import sys
 
 import iotbx.pdb
+<<<<<<< Updated upstream
 from mmtbx.validation import cablam as cablam_module
+=======
+from mmtbx.validation import cablam
+
+from cstf.validate.base import Entry, chem_data_missing, Metric, ValidationStep
+>>>>>>> Stashed changes
 
 
 def run_cablam(model_path):
@@ -32,7 +38,21 @@ def run_cablam(model_path):
         quiet=True,
     )
 
+<<<<<<< Updated upstream
     return result
+=======
+    @classmethod
+    def missing_requirements(cls) -> str | None:
+        return chem_data_missing()
+    metrics = {
+        "outliers_percent": Metric("CaBLAM outliers", better="lower", unit="%"),
+        "disfavored_percent": Metric("CaBLAM disfavoured", better="lower", unit="%"),
+        "ca_geom_outliers_percent": Metric("CA geometry outliers", better="lower", unit="%"),
+    }
+
+    def output_dir(self, entry: Entry) -> Path:
+        return entry.molprobity_dir
+>>>>>>> Stashed changes
 
 
 def format_report(result, model_path):

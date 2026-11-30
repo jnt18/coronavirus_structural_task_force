@@ -15,6 +15,10 @@ Usage:
 import argparse
 import sys
 
+<<<<<<< Updated upstream
+=======
+from cstf.validate.base import Entry, Metric, ValidationStep
+>>>>>>> Stashed changes
 from iotbx.reflection_file_reader import any_reflection_file
 from mmtbx.scaling import xtriage
 
@@ -24,7 +28,16 @@ def get_observed_arrays(mtz_path):
     hkl_in = any_reflection_file(mtz_path)
     arrays = hkl_in.file_content().as_miller_arrays()
 
+<<<<<<< Updated upstream
     candidates = []
+=======
+    name = "xtriage"
+    metrics = {
+        "d_min": Metric("Resolution", better="lower", unit="Å"),
+        "completeness": Metric("Completeness", better="higher", unit="%"),
+        "i_over_sigma": Metric("I/sigma", better="higher"),
+    }
+>>>>>>> Stashed changes
 
     for ma in arrays:
         if not ma.is_xray_intensity_array():

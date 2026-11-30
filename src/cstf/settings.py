@@ -1,0 +1,78 @@
+"""A project's definition as stored in its database, and which changes are structural.
+
+A project is defined by its database, where its downloaded data go
+(``data_root``), its queries, its attributes and its layout. ``cstf.Project``
+stores the definition in the database (``meta`` and ``query`` tables), with
+``data_root`` relative to the database file, so ``cstf.Project.open(database)``
+reopens it and the folder can be moved. Run options (file types, validation
+steps) are not part of the definition; they are arguments of each run.
+
+Changing the definition of an existing project is structural, except for
+adding a query or an attribute: changing, removing or reordering
+attributes, changing or removing a query, or changing the layout or data
+root needs ``accept_changes=True``.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from cstf.attributes import describe
+
+
+def stored(data_root: Path, layout: str, attributes: dict, base: Path) -> dict:
+    """The definition as stored in the database (queries are stored separately).
+
+    Args:
+        data_root: Folder for the downloaded data.
+        layout: Layout template.
+        attributes: ``{name: attribute object}``.
+        base: Folder of the database file; ``data_root`` is stored relative to it.
+
+    Returns:
+        ``{"data_root", "layout", "attributes"}`` with attributes as descriptions
+        (see ``cstf.attributes.describe``).
+    """
+    return {"data_root": Path(os.path.relpath(Path(data_root).resolve(), base)).as_posix(),
+            "layout": layout,
+            "attributes": {name: describe(value) for name, value in attributes.items()}}
+
+
+def structural_changes(old: dict | None, new: dict, old_queries: dict, new_queries: dict) -> list[str]:
+    """Describe structural changes; adding a query or an attribute is not one.
+
+    Args:
+        old: ``stored()`` definition in the database (``None`` for a new database).
+        new: ``stored()`` definition requested.
+        old_queries: Stored ``{name: search node}``.
+        new_queries: Requested ``{name: search node}``.
+
+    Returns:
+        One sentence per change.
+    """
+    changes = []
+    for name, node in old_queries.items():
+        if name not in new_queries:
+            changes.append(f"query {name!r} was removed (its searched dates are forgotten; its entries stay)")
+        elif new_queries[name] != node:
+            changes.append(f"query {name!r} changed (it will be searched again from the beginning)")
+    if old is None:
+        return changes
+    if old["data_root"] != new["data_root"]:
+        changes.append(f"the data_root changed from {old['data_root']!r} to {new['data_root']!r} "
+                       f"(entry folders are not moved)")
+    if old["layout"] != new["layout"]:
+        changes.append(f"the layout changed from {old['layout']!r} to {new['layout']!r} (folders will move)")
+    after = "the attributes after it are computed again; folders may move"
+    for name, description in old["attributes"].items():
+        if name not in new["attributes"]:
+            changes.append(f"attribute {name!r} was removed ({after})")
+        elif new["attributes"][name] != description:
+            changes.append(f"attribute {name!r} changed from {description!r} to {new['attributes'][name]!r} "
+                           f"(it and {after})")
+    kept = [name for name in new["attributes"] if name in old["attributes"]]
+    if kept != [name for name in old["attributes"] if name in new["attributes"]]:
+        changes.append(f"the order of the attributes changed to {kept} (attributes see the ones before them, "
+                       f"so those that moved and {after})")
+    return changes

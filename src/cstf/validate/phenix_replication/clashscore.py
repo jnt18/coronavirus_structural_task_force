@@ -28,6 +28,10 @@ from iotbx.data_manager import DataManager
 from mmtbx.reduce.Optimizers import _philLike
 from mmtbx.validation.clashscore2 import clashscore2
 
+<<<<<<< Updated upstream
+=======
+from cstf.validate.base import Entry, chem_data_missing, Metric, ValidationStep
+>>>>>>> Stashed changes
 
 def run_clashscore(model_path, nuclear=False, keep_hydrogens=False, fast=False):
 
@@ -88,5 +92,53 @@ def main():
     print(f"Clashscore: {result.clashscore}")
 
 
+<<<<<<< Updated upstream
 if __name__ == "__main__":
     main()
+=======
+    Options: ``keep_hydrogens`` (default False: rebuild hydrogens),
+    ``do_flips`` (default False: no Asn/Gln/His flips), ``nuclear``, ``fast``.
+    """
+
+    name = "clashscore"
+
+    @classmethod
+    def missing_requirements(cls) -> str | None:
+        return chem_data_missing()
+    metrics = {"clashscore": Metric("Clashscore", better="lower")}
+
+    def output_dir(self, entry: Entry) -> Path:
+        return entry.molprobity_dir
+
+    def target(self, entry: Entry) -> Path:
+        return entry.molprobity_dir / "clashscore.txt"
+
+    def execute(self, entry: Entry):
+        data_manager = DataManager()
+        data_manager.process_model_file(str(entry.model_path))
+        result = run_clashscore(
+            data_manager,
+            keep_hydrogens=self.options.get("keep_hydrogens", False),
+            do_flips=self.options.get("do_flips", False),
+            nuclear=self.options.get("nuclear", False),
+            fast=self.options.get("fast", False),
+        )
+        self.target(entry).write_text(self._format_report(result, entry.model_path) + "\n")
+        entry.results[self.name] = result
+        return result
+
+    def summarize(self, entry: Entry, result) -> dict:
+        return {
+            "report": entry.rel(self.target(entry)),
+            "clashscore": float(result.get_clashscore()),
+        }
+
+    def _format_report(self, result, model_path):
+        """Text in the layout of the original ``phenix.clashscore`` output."""
+        distances = "nuclear" if self.options.get("nuclear", False) else "electron cloud"
+        lines = [f"Using {distances} x-H distances and vdW radii", "",
+                 "Adding H/D atoms with Reduce2...", "", "Bad Clashes >= 0.4 Angstrom:"]
+        lines.extend(clash.format_old() for clash in result.results)
+        lines.append(f"clashscore = {result.get_clashscore():.2f}")
+        return "\n".join(lines)
+>>>>>>> Stashed changes

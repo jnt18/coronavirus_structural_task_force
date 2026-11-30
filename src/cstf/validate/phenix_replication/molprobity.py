@@ -13,6 +13,7 @@ from mmtbx.model import statistics as model_statistics
 from mmtbx.reduce.Optimizers import _philLike
 from mmtbx.programs import reduce2
 
+<<<<<<< Updated upstream
 # from mmtbx.reduce import reduce_hydrogen
 from mmtbx.programs.reduce2 import reduce_hydrogen
 from mmtbx.validation.clashscore2 import clashscore2
@@ -21,13 +22,122 @@ from mmtbx.validation import clashscore
 
 
 def _probe2_geometry_clash(self):
+=======
+from cstf.validate.base import Entry, chem_data_missing, Metric, ValidationStep
+from cstf.validate.phenix_replication.clashscore import add_hydrogens, run_clashscore
+
+
+class MolprobityStep(ValidationStep):
+    """Run aggregate MolProbity validation and save its report."""
+
+    name = "molprobity"
+
+    @classmethod
+    def missing_requirements(cls) -> str | None:
+        return chem_data_missing()
+    metrics = {
+        "molprobity_score": Metric("MolProbity score", better="lower"),
+        "clashscore": Metric("Clashscore", better="lower"),
+        "rama_favored_percent": Metric("Ramachandran favoured", better="higher", unit="%"),
+        "rama_outliers_percent": Metric("Ramachandran outliers", better="lower", unit="%"),
+        "rota_outliers_percent": Metric("Rotamer outliers", better="lower", unit="%"),
+        "cbeta_outliers": Metric("C-beta deviations", better="lower"),
+        "r_work": Metric("R-work, recalculated against the data", better="lower"),
+        "r_free": Metric("R-free, recalculated against the data", better="lower"),
+    }
+
+    def output_dir(self, entry: Entry) -> Path:
+        return entry.molprobity_dir
+
+    def target(self, entry: Entry) -> Path:
+        return entry.molprobity_dir / "molprobity.out"
+
+    def execute(self, entry: Entry):
+        mtz = entry.files.get("mtz")
+        fmodel = build_fmodel(entry.model_path, mtz) if mtz else None
+        result = run_molprobity(entry.model_path, fmodel=fmodel)
+        report = io.StringIO()
+        result.show(out=report, outliers_only=False, suppress_summary=False)
+        self.target(entry).write_text(report.getvalue() + "\n")
+        entry.results[self.name] = result
+        return result, fmodel
+
+    def format_result(self, result) -> str:
+        return "done" if result[1] is not None else "done (model-only, no .mtz found)"
+
+    def summarize(self, entry: Entry, result) -> dict:
+        mp, fmodel = result
+        summary = {
+            "report": entry.rel(self.target(entry)),
+            "molprobity_score": _number(mp.molprobity_score),
+            "clashscore": _number(mp.clashscore),
+            "rama_favored_percent": _number(mp.rama_favored),
+            "rama_outliers_percent": _number(mp.rama_outliers),
+            "rota_outliers_percent": _number(mp.rota_outliers),
+            "cbeta_outliers": _number(mp.cbeta_outliers),
+            "with_experimental_data": fmodel is not None,
+        }
+        # Only R values computed against the data; r_work()/r_free() would
+        # otherwise fall back to the values quoted in the model header.
+        stats = getattr(mp, "data_stats", None) if fmodel is not None else None
+        if stats is not None:
+            summary.update(r_work=_number(lambda: stats.r_work), r_free=_number(lambda: stats.r_free),
+                           d_min=_number(lambda: stats.d_min))
+        return summary
+
+
+def build_fmodel(model_path, mtz_path):
+    """Create a scaled fmodel (model structure factors vs. observed data).
+
+    Args:
+        model_path: PDB or mmCIF model.
+        mtz_path: MTZ with the observed reflection data.
+
+    Returns:
+        An ``mmtbx.f_model.manager`` with all scales updated.
+
+    Raises:
+        RuntimeError: If cctbx cannot build an fmodel from the inputs.
+>>>>>>> Stashed changes
     """
     Replacement for mmtbx.model.statistics.geometry.clash().
 
+<<<<<<< Updated upstream
     CCTBX 2025.11's MolProbity geometry code still expects the older
     clashscore interface, while the installed clash machinery is Probe2
     (clashscore2).  Serialize the current hierarchy into a DataManager and
     run clashscore2 through that interface.
+=======
+    from cstf.validate.phenix_replication.xtriage import XtriageStep
+
+    try:
+        # MTZs converted from deposited data often hold several observed arrays
+        # (intensities and amplitudes), which cctbx refuses to choose between.
+        label, _ = XtriageStep.choose_observed_array(str(mtz_path))
+        inputs = load_model_and_data(
+            args=[str(model_path), str(mtz_path), f"xray_data.labels={label}"],
+            master_phil=generate_master_phil_with_inputs(phil_string="", enable_twin_law=True),
+            process_pdb_file=False, require_data=True, create_fmodel=True, out=sys.stderr,
+        )
+    except Exception as exc:
+        raise RuntimeError(f"Could not build fmodel from {model_path} + {mtz_path}: {exc}") from exc
+    if inputs.fmodel is None:
+        raise RuntimeError(f"No fmodel could be built from {model_path} + {mtz_path}")
+    inputs.fmodel.update_all_scales()
+    return inputs.fmodel
+
+
+def run_molprobity(model_path, fmodel=None, keep_hydrogens=False):
+    """Run cctbx's MolProbity validation with Reduce2/Probe2 in place of reduce/probe.
+
+    Args:
+        model_path: PDB or mmCIF model.
+        fmodel: Optional fmodel (see ``build_fmodel``) for data-dependent statistics.
+        keep_hydrogens: Keep the model's hydrogens instead of rebuilding them.
+
+    Returns:
+        The ``mmtbx.validation.molprobity.molprobity`` result.
+>>>>>>> Stashed changes
     """
     if self.cached_clash is None:
         pdb_string = self.pdb_hierarchy.as_pdb_string(
