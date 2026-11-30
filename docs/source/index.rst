@@ -7,6 +7,13 @@ cstf
 This package builds on work done by the Coronavirus Structural Taskforce to make the update and validate pipelines more flexible.
 
 .. toctree::
+   :caption: cstf
+   :maxdepth: 2
+
+   tutorial.md
+   design.md
+
+.. toctree::
    :caption: update
    :maxdepth: 2
 
