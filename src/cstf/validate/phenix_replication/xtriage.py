@@ -1,150 +1,111 @@
+"""X-ray data diagnostics (``validation/Xtriage_output.log``) for one entry.
+
+Replaces ``phenix.xtriage $c.pdb $c.mtz`` from the original
+``run_xtriage.sh`` with cctbx's ``mmtbx.scaling.xtriage``. Differences from
+the original approach:
+
+* The MTZ is converted from the deposited structure factors, so intensities
+  are analysed whenever they were deposited. The original analysed REFMAC map
+  coefficients from RCSB EDMaps, which carry amplitudes only. On the same MTZ
+  the results are identical.
+* The observed array is chosen explicitly (merged intensities, else
+  amplitudes) and named on the first line of the log.
+* The original README quoted resolution, completeness and I/sigma from the
+  mmCIF header; here they come from this analysis.
 """
-xtriage.py
 
-Open-source replacement for `phenix.xtriage`, built directly on
-mmtbx.scaling.xtriage.run - the exact function phenix.xtriage's CLI
-calls. Runs data-quality analysis (Wilson statistics, twinning tests,
-anisotropy, translational NCS, ice rings) on reflection data, and
-optionally cross-checks against a structure model.
+from pathlib import Path
 
-Usage:
-    python xtriage.py data.mtz
-    python xtriage.py data.mtz --model model.pdb --out Xtriage_output.log
-"""
-
-import argparse
-import sys
-
-<<<<<<< Updated upstream
-=======
 from cstf.validate.base import Entry, Metric, ValidationStep
->>>>>>> Stashed changes
 from iotbx.reflection_file_reader import any_reflection_file
 from mmtbx.scaling import xtriage
 
 
-def get_observed_arrays(mtz_path):
-    """Return candidate observed X-ray arrays from an MTZ."""
-    hkl_in = any_reflection_file(mtz_path)
-    arrays = hkl_in.file_content().as_miller_arrays()
+class XtriageStep(ValidationStep):
+    """Choose the observed data and run the xtriage analysis."""
 
-<<<<<<< Updated upstream
-    candidates = []
-=======
     name = "xtriage"
     metrics = {
         "d_min": Metric("Resolution", better="lower", unit="Å"),
         "completeness": Metric("Completeness", better="higher", unit="%"),
         "i_over_sigma": Metric("I/sigma", better="higher"),
     }
->>>>>>> Stashed changes
 
-    for ma in arrays:
-        if not ma.is_xray_intensity_array():
-            continue
+    def check_input(self, entry: Entry):
+        if entry.is_em:
+            return "not_applicable: xtriage needs X-ray reflection data"
+        return None if entry.files.get("mtz") else "no_input: no .mtz file found"
 
-        info = ma.info()
-        if info is None:
-            continue
+    def output_dir(self, entry: Entry) -> Path:
+        return entry.validation_dir
 
-        labels = info.labels
-        label_string = info.label_string()
+    def target(self, entry: Entry) -> Path:
+        return entry.validation_dir / "Xtriage_output.log"
 
-        candidates.append((ma, labels, label_string))
+    def is_complete(self, entry: Entry) -> bool:
+        target = self.target(entry)
+        return target.is_file() and target.stat().st_size > 0
 
-    return candidates
+    @staticmethod
+    def choose_observed_array(mtz_path):
+        """Pick the observed data array to analyse.
 
+        Intensities are preferred; files that only carry amplitudes (e.g.
+        PanDDA group depositions with just FP,SIGFP) fall back to those, as
+        xtriage itself does. A single candidate is used as is; otherwise the
+        merged, non-anomalous array (e.g. IMEAN,SIGIMEAN rather than
+        I(+),SIGI(+),I(-),SIGI(-)) wins.
 
-def choose_observed_array(mtz_path):
-    """
-    Select an observed intensity array automatically.
+        Args:
+            mtz_path: Reflection file to inspect.
 
-    Preference:
-      1. conventional merged I/SIGI
-      2. other single intensity array
+        Returns:
+            ``(obs_label, label_string)``: the label to pass to xtriage and a
+            description of the whole array.
 
-    Returns:
-      label substring suitable for scaling.input.xray_data.obs_labels
-    """
-    candidates = get_observed_arrays(mtz_path)
+        Raises:
+            RuntimeError: If there is no usable array, or several merged ones.
+        """
+        arrays = [
+            array
+            for array in any_reflection_file(mtz_path).file_content().as_miller_arrays()
+            if array.info() is not None and array.sigmas() is not None
+        ]
+        candidates = [a for a in arrays if a.is_xray_intensity_array()] or [
+            a for a in arrays if a.is_xray_amplitude_array()
+        ]
+        if not candidates:
+            raise RuntimeError(f"No observed X-ray intensity or amplitude arrays found in {mtz_path}")
+        if len(candidates) > 1:
+            merged = [array for array in candidates if not array.anomalous_flag()]
+            if len(merged) != 1:
+                labels = "\n  ".join(a.info().label_string() for a in candidates)
+                raise RuntimeError(f"Several observed arrays in {mtz_path}, cannot choose:\n  {labels}")
+            candidates = merged
+        info = candidates[0].info()
+        return info.labels[0], info.label_string()
 
-    if not candidates:
-        raise RuntimeError(
-            "No observed X-ray intensity arrays found in {}".format(mtz_path)
-        )
+    def execute(self, entry: Entry):
+        mtz_path = str(entry.files["mtz"])
+        labels, description = self.choose_observed_array(mtz_path)
+        with self.target(entry).open("w") as stream:
+            print(f"Xtriage observed data: {description}", file=stream)
+            # Never pass data_file_name: xtriage writes a pickle of its data to
+            # that path, so passing the MTZ would replace it.
+            result = xtriage.run(args=[mtz_path, f"scaling.input.xray_data.obs_labels={labels}"],
+                                 command_name="xtriage.py", return_result=True, out=stream)
+        return result, description
 
-    # First preference: conventional merged intensity data.
-    for ma, labels, label_string in candidates:
-        labels_lower = [x.lower() for x in labels]
-
-        if any("intensity_meas" in x for x in labels_lower) and not any(
-            "plus" in x or "minus" in x for x in labels_lower
-        ):
-            return "intensity_meas", label_string
-
-    # Second preference: a simple I/SIGI pair.
-    for ma, labels, label_string in candidates:
-        if len(labels) == 2:
-            labels_lower = [x.lower() for x in labels]
-
-            if any("intensity" in x for x in labels_lower) and any(
-                "sigma" in x for x in labels_lower
-            ):
-                return labels[0], label_string
-
-    # If there is exactly one candidate, use it.
-    if len(candidates) == 1:
-        _, labels, label_string = candidates[0]
-        return labels[0], label_string
-
-    # We don't know how to choose safely.
-    message = ["Multiple observed intensity arrays found in {}:".format(mtz_path)]
-
-    for _, _, label_string in candidates:
-        message.append("  {}".format(label_string))
-
-    message.append("Unable to choose an observed array automatically.")
-
-    raise RuntimeError("\n".join(message))
-
-
-def run_xtriage(mtz_path, out_stream=None):
-    obs_labels, selected_description = choose_observed_array(mtz_path)
-
-    print(
-        "Xtriage observed data: {}".format(selected_description),
-        file=out_stream or sys.stdout,
-    )
-
-    args = [
-        mtz_path,
-        "scaling.input.xray_data.obs_labels={}".format(obs_labels),
-    ]
-
-    return xtriage.run(
-        args=args,
-        command_name="xtriage.py",
-        return_result=True,
-        out=out_stream,
-        data_file_name=mtz_path,
-    )
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-
-    parser.add_argument("mtz", help="Path to reflection file")
-
-    parser.add_argument("--out", help="Write report to this file")
-
-    args = parser.parse_args()
-
-    if args.out:
-        with open(args.out, "w") as fh:
-            run_xtriage(args.mtz, out_stream=fh)
-    else:
-        run_xtriage(args.mtz, out_stream=sys.stdout)
-
-
-if __name__ == "__main__":
-    main()
+    def summarize(self, entry: Entry, result) -> dict:
+        analyses, description = result
+        summary = analyses.data_summary
+        d_max, d_min = summary.d_max_min
+        return {
+            "log": entry.rel(self.target(entry)),
+            "observed_array": description,
+            "d_min": float(d_min),
+            "d_max": float(d_max),
+            "completeness": None if summary.completeness is None else 100.0 * float(summary.completeness),
+            "i_over_sigma": float(analyses.data_strength_and_completeness.overall_i_sig_i),
+            "space_group": str(summary.space_group),
+        }

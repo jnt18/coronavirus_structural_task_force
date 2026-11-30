@@ -1,6 +1,3 @@
-.. include:: .md
-   :parser: myst_parser.sphinx_
-
 cstf
 =====================
 
@@ -31,4 +28,6 @@ This package builds on work done by the Coronavirus Structural Taskforce to make
    :maxdepth: 2
 
    validate/Tutorial.md
+   validate/em_validation.md
+   validate/phenix_replication.md
    validate/test

@@ -1,0 +1,15 @@
+# Haruspex, NVIDIA GPU build (linux/amd64 only).
+# Needs Linux, an NVIDIA GPU and the NVIDIA Container Toolkit; Docker on
+# macOS cannot use the GPU. Build context as for Dockerfile.haruspex.
+# Base image: about 2.8 GB download, roughly 7 GB on disk.
+FROM tensorflow/tensorflow:2.8.4-gpu
+
+WORKDIR /opt/hpx
+
+RUN python3 -m pip install --no-cache-dir "scipy<1.11" "mrcfile"
+
+COPY source/ /opt/hpx/
+COPY network/ /opt/hpx/
+COPY docker/haruspex_compat.py /opt/hpx/haruspex_compat.py
+
+ENTRYPOINT ["python3", "/opt/hpx/haruspex_compat.py", "-n", "/opt/hpx/hpx_190116"]

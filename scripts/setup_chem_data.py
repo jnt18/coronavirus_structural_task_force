@@ -3,7 +3,19 @@
 """
 Set up the CCTBX chem_data reference data for a uv-managed project.
 
-The data is kept in the project directory, not inside .venv.
+chem_data holds cctbx's reference libraries: the monomer and ligand
+restraint libraries (used to add hydrogens and build restraints), the
+Top8000 Ramachandran and rotamer tables and the CaBLAM tables. The
+validation steps "clashscore", "reduce", "molprobity", "cablam" and "charts"
+need it; the other steps do not.
+
+Size: a 1.1 GB download (~2-5 minutes on a 50 Mbit/s connection), 4.6 GB on
+disk once unpacked. The data is kept in the project directory, not inside
+.venv; the script asks before downloading (pass --yes to skip the question).
+
+Usage:
+
+    uv run --with zstandard python scripts/setup_chem_data.py [--yes]
 
 For CCTBX 2025.11 this script downloads the matching chem_data
 Conda package, verifies its SHA256 checksum, extracts it, and then
@@ -295,12 +307,38 @@ def verify() -> None:
         print(f"  {key}: {type(value).__name__}")
 
 
+def confirm_download() -> bool:
+    """Explain the download and ask whether to go ahead.
+
+    Returns:
+        True if the user agrees, or if ``--yes`` was given.
+    """
+    print(
+        "\nchem_data is cctbx's reference data (restraint libraries, Ramachandran,\n"
+        "rotamer and CaBLAM tables). It is needed by the validation steps\n"
+        "clashscore, reduce, molprobity, cablam and charts.\n"
+        "Download: 1.1 GB (~2-5 minutes on a 50 Mbit/s connection); 4.6 GB on disk.\n"
+    )
+    if "--yes" in sys.argv[1:]:
+        return True
+    try:
+        answer = input("Download it now? [y/N] ")
+    except EOFError:
+        answer = ""
+    return answer.strip().lower() in ("y", "yes")
+
+
 def main() -> int:
     print("=" * 70)
     print("CCTBX / CaBLAM chem_data setup")
     print("=" * 70)
     print(f"CCTBX version: {CCTBX_VERSION}")
     print(f"Project:       {PROJECT_ROOT}")
+
+    cablam_data = CHEM_DATA / "cablam_data"
+    if not (cablam_data.is_dir() or ARCHIVE_PATH.exists()) and not confirm_download():
+        print("Skipped. The steps listed above will fail until chem_data is installed.")
+        return 1
 
     ensure_chem_data()
     create_cctbx_symlink()

@@ -1,21 +1,33 @@
-"""AUSPEX integration for the validation pipeline.
+"""AUSPEX reflection-data diagnostics (``validation/auspex``).
 
-Runs the AUSPEX command-line tool on an existing MTZ file and retains only
-its amplitudes plot as validation/auspex/amplitudes.jpg.
+AUSPEX plots the deposited amplitudes and/or intensities, their sigmas and
+their ratio against resolution, and flags ice rings and other pathologies.
+Like the original pipeline, AUSPEX is run with ``--single-figure``, which
+gives one three-panel image per data type: ``amplitudes.jpg`` and, where
+intensities were deposited, ``intensities.jpg``. The input is the same as in
+the original: the deposited structure factors (``-sf.cif``) converted to MTZ.
 
-The input MTZ is never copied into the AUSPEX output directory.
+Differences from the original:
+
+* AUSPEX runs from a Docker image (see ``docker_service.py``).
+* The MTZ is not copied into the AUSPEX folder (the original kept a copy as
+  ``{id}-sf.mtz``); it stays in the entry folder.
+* Panel titles do not repeat the input file path.
+* AUSPEX's printed ice-ring scores and its count of beamstop-shadow
+  outliers (NEMOs) are recorded in the validation summary. AUSPEX's own
+  ``mtz_with_ice_rings.txt`` marker is removed: it is written whenever any
+  range scores 0.02 or more, which nearly every data set does.
+* The original's ``{id}_auspex_comments.txt`` files were written by hand
+  after looking at the plots and are not produced.
 """
 
 from __future__ import annotations
 
 import logging
-import shutil
-import subprocess
+import os
+import re
 from pathlib import Path
 
-<<<<<<< Updated upstream
-logger = logging.getLogger(__name__)
-=======
 from cstf.validate.base import Entry, Metric, ValidationStep
 from cstf.validate.docker_service import image_missing, run_tool
 
@@ -27,41 +39,12 @@ FIGURES = {"amplitudes.png": "amplitudes.jpg", "intensities.png": "intensities.j
            "backgrounds.png": "backgrounds.jpg"}
 ICE_RING_FLAG = "mtz_with_ice_rings.txt"
 AUSPEX_ARGS = ["--single-figure", "--no-individual", "--no-filename-in-title"]
->>>>>>> Stashed changes
 
 
-def _find_amplitudes_png(output_dir: Path) -> Path:
-    """Locate AUSPEX's amplitudes PNG output."""
-    candidates = [
-        output_dir / "amplitudes.png",
-        output_dir / "AUSPEX" / "amplitudes.png",
-    ]
-    for candidate in candidates:
-        if candidate.is_file():
-            return candidate
-
-    matches = sorted(output_dir.rglob("*amplitudes*.png"))
-    if matches:
-        return matches[0]
-
-    raise FileNotFoundError(
-        "AUSPEX completed but no amplitudes PNG was found in {}".format(output_dir)
-    )
-
-
-def run_auspex(
-    mtz_path: str,
-    output_dir: str,
-    output_jpg: str | None = None,
-) -> Path:
-    """Run AUSPEX and convert its amplitudes plot to JPEG.
+class AuspexStep(ValidationStep):
+    """Run AUSPEX on an entry's MTZ and keep its combined plots.
 
     Args:
-<<<<<<< Updated upstream
-        mtz_path: Existing MTZ file used as AUSPEX input.
-        output_dir: Directory in which AUSPEX writes its temporary outputs.
-        output_jpg: Final JPEG path. Defaults to ``output_dir/amplitudes.jpg``.
-=======
         skip_existing: Skip entries whose plots already exist.
         service: Shared ``ContainerService`` for the AUSPEX image, or ``None``
             to start a container per entry.
@@ -130,73 +113,32 @@ def parse_report(stdout: str) -> dict:
 
     Args:
         stdout: AUSPEX's standard output.
->>>>>>> Stashed changes
 
     Returns:
-        Path to the generated amplitudes JPEG.
-
-    Raises:
-        FileNotFoundError: if the MTZ or AUSPEX executable is missing, or
-            if AUSPEX does not produce an amplitudes plot.
-        RuntimeError: if AUSPEX exits unsuccessfully.
-        ImportError: if Pillow is unavailable.
+        ``{"ice_ring_scores": [{"resolution": "3.95-3.81", "score": 0.01}, ...],
+        "ice_ring_score_type": ..., "nemo_count": ...}``. The score type is
+        ``"helcaraxe"`` (0 = no ice ring, 1 = significant ice ring),
+        ``"icefinder"`` (unbounded; used when Helcaraxe is disabled) or
+        ``None``; ``nemo_count`` is ``None`` if NEMO detection did not run.
     """
-    mtz = Path(mtz_path)
-    out_dir = Path(output_dir)
-    jpg = Path(output_jpg) if output_jpg else out_dir / "amplitudes.jpg"
+    sections = stdout.split("_" * 40)  # AUSPEX separates its report sections with lines of "_"
+    score_type, scores, nemo_count = None, [], None
+    for section in sections:
+        if "QUANTITATIVE ICE RING SCORE" in section or "NORMALIZED ICE FINDER SCORE" in section:
+            score_type = "helcaraxe" if "QUANTITATIVE" in section else "icefinder"
+            scores = [{"resolution": d, "score": float(v)} for d, v in
+                      re.findall(r"^\|\s*(\d[\d.]*-\d[\d.]*)\s*\|\s*(-?[\d.]+(?:e-?\d+)?)\s*\|", section, re.M)]
+        elif "(NEMOs)" in section:  # one table each for amplitudes and intensities
+            rows = [line for line in section.splitlines() if line.startswith("|") and not line.startswith("|-")]
+            nemo_count = (nemo_count or 0) + max(len(rows) - 1, 0)  # minus the header row
+    return {"ice_ring_scores": scores, "ice_ring_score_type": score_type, "nemo_count": nemo_count}
 
-    if not mtz.is_file():
-        raise FileNotFoundError("MTZ input does not exist: {}".format(mtz))
 
-    out_dir.mkdir(parents=True, exist_ok=True)
+def _to_jpeg(source: Path, destination: Path) -> Path:
+    """Convert AUSPEX's PNG to JPEG (a third of the size) and remove the PNG."""
+    from PIL import Image
 
-    executable = shutil.which("auspex")
-    if executable is None:
-        raise FileNotFoundError(
-            "Could not find the 'auspex' executable. Install AUSPEX from "
-            "https://github.com/YunyunGao/AUSPEX/tree/main."
-        )
-
-    # AUSPEX is invoked with the existing MTZ as input and writes its normal
-    # diagnostic files into a temporary subdirectory. The MTZ itself remains
-    # outside validation/auspex.
-    work_dir = out_dir / "_auspex_tmp"
-    if work_dir.exists():
-        shutil.rmtree(work_dir)
-    work_dir.mkdir(parents=True)
-
-    try:
-        command = [executable, str(mtz), "-o", str(work_dir)]
-        result = subprocess.run(
-            command,
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        if result.returncode != 0:
-            raise RuntimeError(
-                "AUSPEX failed with exit code {}:\n{}".format(
-                    result.returncode,
-                    result.stderr.strip() or result.stdout.strip(),
-                )
-            )
-
-        amplitudes_png = _find_amplitudes_png(work_dir)
-
-        try:
-            from PIL import Image
-        except ImportError as exc:
-            raise ImportError(
-                "Pillow is required to convert AUSPEX's amplitudes.png to JPEG."
-            ) from exc
-
-        jpg.parent.mkdir(parents=True, exist_ok=True)
-        with Image.open(amplitudes_png) as image:
-            # JPEG does not support RGBA/P/LA images reliably, so normalize
-            # to RGB before saving.
-            image.convert("RGB").save(jpg, "JPEG", quality=95)
-
-        return jpg
-    finally:
-        # Keep validation/auspex clean: only amplitudes.jpg is retained.
-        shutil.rmtree(work_dir, ignore_errors=True)
+    with Image.open(source) as image:
+        image.convert("RGB").save(destination, "JPEG", quality=90)
+    source.unlink()
+    return destination

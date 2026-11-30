@@ -1,0 +1,24 @@
+# Haruspex, CPU build (linux/arm64 or linux/amd64).
+# Build context: a checkout of https://github.com/thorn-lab/haruspex with
+# docker/haruspex_compat.py copied into its docker/ folder (see
+# scripts/setup_validation_containers.sh). Image size: about 1.6 GB.
+FROM python:3.7-slim-bullseye
+
+WORKDIR /opt/hpx
+
+# TensorFlow 2.8 runs the original TF1 code through haruspex_compat.py.
+# ARM machines need the tensorflow-aarch64 build, x86 machines tensorflow-cpu.
+# Headers and libclang are only needed to compile TensorFlow extensions.
+RUN python -m pip install --no-cache-dir --upgrade "pip<24.1" \
+    && python -m pip install --no-cache-dir \
+       "numpy==1.21.6" "scipy==1.7.3" "mrcfile" \
+       "tensorflow-aarch64==2.8.4; platform_machine == 'aarch64'" \
+       "tensorflow-cpu==2.8.4; platform_machine == 'x86_64'" \
+    && rm -rf /usr/local/lib/python3.7/site-packages/tensorflow/include \
+              /usr/local/lib/python3.7/site-packages/clang
+
+COPY source/ /opt/hpx/
+COPY network/ /opt/hpx/
+COPY docker/haruspex_compat.py /opt/hpx/haruspex_compat.py
+
+ENTRYPOINT ["/usr/local/bin/python", "/opt/hpx/haruspex_compat.py", "-n", "/opt/hpx/hpx_190116"]

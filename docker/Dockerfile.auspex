@@ -1,0 +1,16 @@
+# AUSPEX (linux/amd64). Build context: a checkout of
+# https://github.com/YunyunGao/AUSPEX with docker/auspex-environment.yml copied
+# into it (see scripts/setup_validation_containers.sh). ~2.9 GB on disk.
+FROM mambaorg/micromamba:1.5.10
+WORKDIR /opt/auspex
+COPY --chown=$MAMBA_USER:$MAMBA_USER auspex-environment.yml /tmp/environment.yml
+# Create the environment; drop the package cache, C/C++ headers and static
+# libraries in the same layer (none are needed to run AUSPEX).
+RUN micromamba create -y -n auspex -f /tmp/environment.yml \
+    && micromamba clean --all --yes \
+    && rm -rf /opt/conda/pkgs/* /opt/conda/envs/auspex/include \
+    && find /opt/conda/envs/auspex -name "*.a" -delete
+COPY --chown=$MAMBA_USER:$MAMBA_USER . /opt/auspex
+RUN micromamba run -n auspex python -m pip install --no-deps . \
+    && test -x /opt/conda/envs/auspex/bin/auspex
+ENTRYPOINT ["/opt/conda/envs/auspex/bin/auspex"]
