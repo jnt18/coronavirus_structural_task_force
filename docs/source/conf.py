@@ -28,6 +28,13 @@ extensions = [
     "sphinx_autodoc_typehints",
 ]
 
+# The docs are built without installing the package's dependencies (cctbx needs wxPython, which
+# has no Linux wheels, so Read the Docs would have to compile it). Sphinx reads cstf from src/ and
+# these imports are replaced by stand-ins while the modules are documented.
+autodoc_mock_imports = ["Bio", "PIL", "aiofiles", "aiohttp", "cctbx", "gemmi", "iotbx", "libtbx", "matplotlib",
+                        "mmtbx", "mrcfile", "numpy", "pandas", "polars", "pyvista", "rcsbapi", "requests", "scipy",
+                        "seaborn", "tqdm"]
+
 autodoc_typehints = "description"
 autodoc_typehints_format = "short"
 python_use_unqualified_type_names = True
