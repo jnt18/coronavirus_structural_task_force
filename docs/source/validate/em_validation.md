@@ -23,16 +23,14 @@ program outputs, including `smoc_per_residue.tsv`.
 ## Options
 
 ```python
-from cstf.validate.orchestrator import run_pipeline
-
-run_pipeline(df, repo_path, steps=["em_map_fit"],
-             step_options={"em_map_fit": {"resolution": 3.5, "timeout": 7200}})
+project.update(steps=["em_map_fit"],
+               step_options={"em_map_fit": {"resolution": 3.5, "timeout": 7200}})
 ```
 
 `resolution` is used only when neither the model nor the EMDB header has
 one. `timeout` is in seconds per program (default 3600). servalcat and
-`biotempy` are dependencies of this package, so nothing else needs
-installing, on Windows as well.
+`biotempy` come with the `validate` extra (`pip install "cstf[validate] @ …"`),
+so nothing else needs installing, on Windows as well.
 
 ## Agreement with CCP-EM
 

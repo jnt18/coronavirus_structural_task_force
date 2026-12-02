@@ -13,8 +13,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from iotbx.data_manager import DataManager
-
 from cstf.validate.base import Entry, chem_data_missing, ValidationStep
 from cstf.validate.phenix_replication.clashscore import add_hydrogens
 
@@ -37,6 +35,8 @@ class ReduceStep(ValidationStep):
         return entry.molprobity_dir / f"{entry.pdb_id}.H.pdb"
 
     def execute(self, entry: Entry) -> Path:
+        from iotbx.data_manager import DataManager
+
         data_manager = DataManager()
         data_manager.process_model_file(str(entry.model_path))
         model = add_hydrogens(data_manager.get_model(), preference_magnitude=NOFLIP_PREFERENCE_MAGNITUDE)

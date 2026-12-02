@@ -36,6 +36,7 @@ def test_fsc_averages_follow_ccpem_cutoffs(tmp_path):
 
 
 def test_smoc_zscores_use_neighbours_within_12_angstrom():
+    pytest.importorskip("scipy", reason="needs cstf[validate]")
     positions = {("A", str(i)): (3.8 * i, 0.0, 0.0) for i in range(1, 5)}
     positions[("B", "1")] = (500.0, 0.0, 0.0)  # isolated: fewer than 3 neighbours
     smoc = {"A": {"1": 0.8, "2": 0.8, "3": 0.2, "4": 0.8}, "B": {"1": 0.1}}

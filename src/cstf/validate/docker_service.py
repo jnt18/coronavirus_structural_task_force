@@ -1,8 +1,8 @@
 """Long-lived Docker containers for the AUSPEX and Haruspex steps.
 
 The original pipeline ran AUSPEX and Haruspex as locally installed programs.
-Here each runs from a Docker image (built by ``scripts/setup_validation_containers.sh``)
-that is started once per ``run_pipeline`` call and reused through
+Here each runs from a Docker image (built by ``cstf.build_containers``)
+that is started once per ``Project.update`` run and reused through
 ``docker exec`` for every entry:
 
 * the image is started idle (``--entrypoint sleep infinity``);
@@ -82,7 +82,7 @@ class ContainerService:
         image_id = self._docker(["images", "-q", self.image]).stdout.split()
         if not image_id:
             raise DockerServiceError(
-                f"Docker image {self.image} not found; run scripts/setup_validation_containers.sh"
+                f"Docker image {self.image} not found; build it with cstf.build_containers()"
             )
         return image_id[0]
 

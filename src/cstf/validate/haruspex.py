@@ -23,7 +23,7 @@ from cstf.validate.docker_service import image_missing, run_tool
 
 logger = logging.getLogger("xtal_validation.orchestrator.haruspex")
 
-# Images are built by scripts/setup_validation_containers.sh. Set HARUSPEX_GPU=1
+# Images are built by cstf.build_containers(). Set HARUSPEX_GPU=1
 # to use the NVIDIA GPU image (Linux only); HARUSPEX_IMAGE/HARUSPEX_PLATFORM
 # override the image and platform.
 HARUSPEX_GPU = os.environ.get("HARUSPEX_GPU", "").lower() in ("1", "true", "yes")
@@ -61,7 +61,7 @@ class HaruspexStep(ValidationStep):
 
     @classmethod
     def missing_requirements(cls) -> str | None:
-        return image_missing(HARUSPEX_IMAGE, "scripts/setup_validation_containers.sh --haruspex cpu")
+        return image_missing(HARUSPEX_IMAGE, f"cstf.build_containers(haruspex={'gpu' if HARUSPEX_GPU else 'cpu'!r})")
 
     def __init__(self, *, skip_existing=True, service=None, **options):
         super().__init__(skip_existing=skip_existing, **options)

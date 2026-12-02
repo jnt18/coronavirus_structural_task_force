@@ -39,7 +39,7 @@ import xml.etree.ElementTree as ET
 from importlib.metadata import version
 from pathlib import Path
 
-from cstf.validate.base import Entry, Metric, ValidationStep
+from cstf.validate.base import Entry, Metric, ValidationStep, packages_missing
 from cstf.validate.haruspex import find_map
 
 SUMMARY_NAME = "model_map_validation.json"
@@ -66,6 +66,10 @@ class EMMapFitStep(ValidationStep):
         "mi_mask": Metric("MI within the contoured map", better="higher"),
         "smoc_outlier_percent": Metric("SMOC outliers", better="lower", unit="%"),
     }
+
+    @classmethod
+    def missing_requirements(cls) -> str | None:
+        return packages_missing("servalcat", "TEMPy", "mrcfile", "numpy", "scipy")
 
     def __init__(self, *, skip_existing=True, **options):
         super().__init__(skip_existing=skip_existing, **options)

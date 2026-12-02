@@ -7,17 +7,19 @@ organism or any other RCSB search, in a script or in a Jupyter notebook.
 ## 1. Install
 
 ```bash
-git clone https://github.com/thorn-lab/coronavirus_structural_task_force.git
-cd coronavirus_structural_task_force
-uv sync
+pip install "cstf[validate] @ git+https://github.com/thorn-lab/coronavirus_structural_task_force"
 ```
 
-Some validation steps need extra data or tools. Both scripts state the size
-and ask before downloading anything:
+Without `[validate]` you get searching, downloading and the database, and
+only the validation steps `pdb_redo` and `checkmymetal`; the extra adds
+cctbx, servalcat and BioTEMPy for the others. Some steps also need data or
+Docker images that pip cannot install. Both functions state the size and
+ask before downloading anything:
 
-```bash
-uv run --with zstandard python scripts/setup_chem_data.py      # clashscore, molprobity, cablam, reduce, charts
-scripts/setup_validation_containers.sh --auspex --haruspex cpu  # Docker images for auspex and haruspex
+```python
+import cstf
+cstf.install_chem_data()                            # clashscore, molprobity, cablam, reduce, charts
+cstf.build_containers(auspex=True, haruspex="cpu")  # Docker images for auspex and haruspex
 ```
 
 Steps whose tools are missing are skipped with a message saying how to

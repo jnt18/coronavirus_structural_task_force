@@ -28,7 +28,7 @@ import os
 import re
 from pathlib import Path
 
-from cstf.validate.base import Entry, Metric, ValidationStep
+from cstf.validate.base import Entry, Metric, ValidationStep, packages_missing
 from cstf.validate.docker_service import image_missing, run_tool
 
 logger = logging.getLogger("xtal_validation.orchestrator.auspex")
@@ -62,7 +62,7 @@ class AuspexStep(ValidationStep):
 
     @classmethod
     def missing_requirements(cls) -> str | None:
-        return image_missing(AUSPEX_IMAGE, "scripts/setup_validation_containers.sh --auspex")
+        return packages_missing("PIL") or image_missing(AUSPEX_IMAGE, "cstf.build_containers(auspex=True)")
 
     def __init__(self, *, skip_existing=True, service=None, **options):
         super().__init__(skip_existing=skip_existing, **options)

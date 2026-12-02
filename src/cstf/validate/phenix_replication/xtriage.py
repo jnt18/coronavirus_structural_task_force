@@ -14,11 +14,11 @@ the original approach:
   mmCIF header; here they come from this analysis.
 """
 
+from __future__ import annotations
+
 from pathlib import Path
 
-from cstf.validate.base import Entry, Metric, ValidationStep
-from iotbx.reflection_file_reader import any_reflection_file
-from mmtbx.scaling import xtriage
+from cstf.validate.base import Entry, Metric, ValidationStep, cctbx_missing
 
 
 class XtriageStep(ValidationStep):
@@ -30,6 +30,10 @@ class XtriageStep(ValidationStep):
         "completeness": Metric("Completeness", better="higher", unit="%"),
         "i_over_sigma": Metric("I/sigma", better="higher"),
     }
+
+    @classmethod
+    def missing_requirements(cls) -> str | None:
+        return cctbx_missing()
 
     def check_input(self, entry: Entry):
         if entry.is_em:
@@ -66,6 +70,8 @@ class XtriageStep(ValidationStep):
         Raises:
             RuntimeError: If there is no usable array, or several merged ones.
         """
+        from iotbx.reflection_file_reader import any_reflection_file
+
         arrays = [
             array
             for array in any_reflection_file(mtz_path).file_content().as_miller_arrays()
@@ -86,13 +92,15 @@ class XtriageStep(ValidationStep):
         return info.labels[0], info.label_string()
 
     def execute(self, entry: Entry):
+        from mmtbx.scaling.xtriage import run as run_xtriage
+
         mtz_path = str(entry.files["mtz"])
         labels, description = self.choose_observed_array(mtz_path)
         with self.target(entry).open("w") as stream:
             print(f"Xtriage observed data: {description}", file=stream)
             # Never pass data_file_name: xtriage writes a pickle of its data to
             # that path, so passing the MTZ would replace it.
-            result = xtriage.run(args=[mtz_path, f"scaling.input.xray_data.obs_labels={labels}"],
+            result = run_xtriage(args=[mtz_path, f"scaling.input.xray_data.obs_labels={labels}"],
                                  command_name="xtriage.py", return_result=True, out=stream)
         return result, description
 

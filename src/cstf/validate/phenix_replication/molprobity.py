@@ -23,13 +23,6 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
-import iotbx.pdb
-import mmtbx.model
-from iotbx.data_manager import DataManager
-from mmtbx.model import statistics as model_statistics
-from mmtbx.validation import clashscore as legacy_clashscore
-from mmtbx.validation import molprobity as mmtbx_molprobity
-
 from cstf.validate.base import Entry, chem_data_missing, Metric, ValidationStep
 from cstf.validate.phenix_replication.clashscore import add_hydrogens, run_clashscore
 
@@ -138,15 +131,22 @@ def run_molprobity(model_path, fmodel=None, keep_hydrogens=False):
     Returns:
         The ``mmtbx.validation.molprobity.molprobity`` result.
     """
-    model = mmtbx.model.manager(model_input=iotbx.pdb.input(file_name=str(model_path)))
+    from iotbx.pdb import input as read_model
+    from mmtbx.model import manager as model_manager
+    from mmtbx.validation.molprobity import molprobity
+
+    model = model_manager(model_input=read_model(file_name=str(model_path)))
     with _reduce2_and_probe2():
-        return mmtbx_molprobity.molprobity(model=model, fmodel=fmodel, keep_hydrogens=keep_hydrogens,
+        return molprobity(model=model, fmodel=fmodel, keep_hydrogens=keep_hydrogens,
                                            nuclear=False, save_probe_unformatted_file=None)
 
 
 @contextmanager
 def _reduce2_and_probe2():
     """Temporarily point MolProbity's clash and flip hooks at Reduce2/Probe2."""
+    from mmtbx.model import statistics as model_statistics
+    from mmtbx.validation import clashscore as legacy_clashscore
+
     saved = legacy_clashscore.nqh_flips, model_statistics.geometry.clash
     legacy_clashscore.nqh_flips, model_statistics.geometry.clash = _Reduce2NqhFlips, _probe2_clash
     try:
@@ -157,6 +157,9 @@ def _reduce2_and_probe2():
 
 def _probe2_clash(self):
     """Replacement for ``mmtbx.model.statistics.geometry.clash`` (a method)."""
+    from iotbx.data_manager import DataManager
+    from libtbx import group_args
+
     if self.cached_clash is None:
         data_manager = DataManager()
         data_manager.process_model_str(
@@ -165,18 +168,21 @@ def _probe2_clash(self):
         self.cached_clash = run_clashscore(data_manager, keep_hydrogens=self.use_hydrogens,
                                            nuclear=self.model.is_neutron(), fast=self.fast_clash,
                                            condensed_probe=self.condensed_probe)
-    return model_statistics.group_args(score=self.cached_clash.get_clashscore(), clashes=self.cached_clash)
+    return group_args(score=self.cached_clash.get_clashscore(), clashes=self.cached_clash)
 
 
 class _Reduce2NqhFlips:
     """Stand-in for ``mmtbx.validation.clashscore.nqh_flips`` using Reduce2."""
 
     def __init__(self, pdb_hierarchy):
+        from iotbx.data_manager import DataManager
+        from mmtbx.validation.clashscore import nqh_flip
+
         data_manager = DataManager()
         data_manager.process_model_str("molprobity_model.pdb", pdb_hierarchy.as_pdb_string())
         _, report = add_hydrogens(data_manager.get_model(), do_flips=True, with_report=True)
         self.results = [
-            legacy_clashscore.nqh_flip(chain_id=chain, segid=None, resseq=resseq, icode=icode,
+            nqh_flip(chain_id=chain, segid=None, resseq=resseq, icode=icode,
                                        altloc=altloc, resname=resname, outlier=True)
             for chain, resname, resseq, icode, altloc in _flipped_residues(report)
         ]

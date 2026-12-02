@@ -11,9 +11,6 @@ from __future__ import annotations
 import io
 from pathlib import Path
 
-import iotbx.pdb
-from mmtbx.validation import cablam
-
 from cstf.validate.base import Entry, chem_data_missing, Metric, ValidationStep
 
 
@@ -38,10 +35,13 @@ class CablamStep(ValidationStep):
         return entry.molprobity_dir / "cablam.out"
 
     def execute(self, entry: Entry):
-        hierarchy = iotbx.pdb.input(file_name=str(entry.model_path)).construct_hierarchy()
+        from iotbx.pdb import input as read_model
+        from mmtbx.validation.cablam import cablamalyze
+
+        hierarchy = read_model(file_name=str(entry.model_path)).construct_hierarchy()
         hierarchy.atoms().reset_i_seq()
         report = io.StringIO()
-        result = cablam.cablamalyze(pdb_hierarchy=hierarchy, out=report, outliers_only=False, quiet=True)
+        result = cablamalyze(pdb_hierarchy=hierarchy, out=report, outliers_only=False, quiet=True)
         result.as_text(outliers_only=False)  # writes the table and SUMMARY to `report`
         self.target(entry).write_text(report.getvalue())
         entry.results[self.name] = result

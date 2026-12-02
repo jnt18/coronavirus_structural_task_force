@@ -13,6 +13,40 @@ last one stopped.
 
 A step-by-step introduction is in the documentation (`docs/source/tutorial.md`).
 
+## Installation
+
+```bash
+pip install "cstf @ git+https://github.com/thorn-lab/coronavirus_structural_task_force"
+```
+
+This is enough to search, download, keep the database, write the entries'
+READMEs and the website table, and run the validation steps `pdb_redo` and
+`checkmymetal`. The other built-in steps need the `validate` extra (cctbx,
+servalcat, BioTEMPy and their numeric libraries, about 0.4 GB):
+
+```bash
+pip install "cstf[validate] @ git+https://github.com/thorn-lab/coronavirus_structural_task_force"
+```
+
+Some of them also need data or Docker images that pip cannot install. Set
+them up once, from Python; each states the size and asks before downloading:
+
+```python
+import cstf
+cstf.install_chem_data()                            # cablam, clashscore, reduce, molprobity, charts: 1.1 GB download
+cstf.build_containers(auspex=True, haruspex="cpu")  # auspex, haruspex: Docker images, ~4.5 GB
+```
+
+Downloads go to `~/.cache/cstf`, or the folder in the environment variable
+`CSTF_CACHE`. `install_chem_data(path)` uses chem_data already unpacked in
+`path` without downloading; run it once in every new Python environment.
+The extra `render` (pyvista, which brings VTK) adds pictures of the
+Haruspex maps; the step works without them. A step whose requirements are
+missing is skipped with the reason and the command that fixes it.
+
+To work on cstf itself, clone the repository and run `uv sync` (installs
+both extras and pytest), then `uv run pytest`.
+
 ## Quick start
 
 Write the search with rcsb-api, or build it on <https://www.rcsb.org>
@@ -285,7 +319,7 @@ the cctbx steps without `chem_data`, or AUSPEX and Haruspex without their
 Docker images:
 
 ```text
-Skipping auspex: Docker image auspex:amd64 not found; build it with scripts/setup_validation_containers.sh --auspex
+Skipping auspex: Docker image auspex:amd64 not found; build it with cstf.build_containers(auspex=True)
 ```
 
 `status()` shows the reason in its `missing` column. The steps, their
@@ -294,15 +328,15 @@ numbers (see Results) and what they need:
 | Step | Applies to | Numbers (`metrics`) | Needs |
 |---|---|---|---|
 | `pdb_redo` | X-ray | — | network |
-| `auspex` | X-ray | `ice_ring_score_max`, `nemo_count` | Docker image |
+| `auspex` | X-ray | `ice_ring_score_max`, `nemo_count` | `validate`, Docker image |
 | `haruspex` | EM | — | Docker image |
-| `em_map_fit` | EM | `resolution`, `fsc_avg`, `ccc_mask`, `mi_mask`, `smoc_outlier_percent` | — |
-| `xtriage` | X-ray | `d_min`, `completeness`, `i_over_sigma` | — |
-| `cablam` | all | `outliers_percent`, `disfavored_percent`, `ca_geom_outliers_percent` | `chem_data` |
-| `clashscore` | all | `clashscore` | `chem_data` |
-| `reduce` | all | — | `chem_data` |
-| `molprobity` | all | `molprobity_score`, `clashscore`, `rama_favored_percent`, `rama_outliers_percent`, `rota_outliers_percent`, `cbeta_outliers`, `r_work`, `r_free` | `chem_data` |
-| `charts` | all | — | `chem_data` |
+| `em_map_fit` | EM | `resolution`, `fsc_avg`, `ccc_mask`, `mi_mask`, `smoc_outlier_percent` | `validate` |
+| `xtriage` | X-ray | `d_min`, `completeness`, `i_over_sigma` | `validate` |
+| `cablam` | all | `outliers_percent`, `disfavored_percent`, `ca_geom_outliers_percent` | `validate`, `chem_data` |
+| `clashscore` | all | `clashscore` | `validate`, `chem_data` |
+| `reduce` | all | — | `validate`, `chem_data` |
+| `molprobity` | all | `molprobity_score`, `clashscore`, `rama_favored_percent`, `rama_outliers_percent`, `rota_outliers_percent`, `cbeta_outliers`, `r_work`, `r_free` | `validate`, `chem_data` |
+| `charts` | all | — | `validate`, `chem_data` |
 | `checkmymetal` | models with metals | `metal_sites` | network |
 
 Your own step is a subclass of `cstf.validate.base.ValidationStep`, passed
@@ -462,17 +496,19 @@ validation steps:
   Overview taken from the database). `Project` creates the step objects, runs
   each on an entry and records the outcome. The steps themselves only gained
   `version`, `metrics` and `missing_requirements`.
-- **Not used:** `validate/orchestrator.py`'s `run_pipeline`, which walks a
-  pandas DataFrame and relies on output files to skip finished work. `Project`
-  uses only its list of steps (`VALIDATION_STEP_CLASSES`), its container
-  settings and `find_structure_files`. `run_pipeline` still works on its own.
-- **Replaced:** everything in `update/`. The RCSB search (`query.get_ids`)
+- **Removed:** `validate/orchestrator.py`'s `run_pipeline`, which walked a
+  pandas DataFrame. `Project` uses only its list of steps
+  (`VALIDATION_STEP_CLASSES`), its container settings and
+  `find_structure_files`.
+- **Replaced and removed:** the old `update/` pipeline. The RCSB search (`query.get_ids`)
   became `rcsb.py`; protein assignment (`query.get_proteins`) became
   `attributes.FastaMatch`; `query.get_df` became the database; downloads and
   the structure-factor conversion (`io.py`) became `fetch.py`. Superseded
   entries are now marked from RCSB metadata instead of being deleted.
-  `update/` and `scripts/update_pipeline_run.py` are still there and can be
-  removed once the weekly job uses `Project`.
+- **Moved into the package:** `scripts/setup_chem_data.py` became
+  `install.install_chem_data` and `scripts/setup_validation_containers.sh`
+  became `install.build_containers`; the Dockerfiles are in
+  `validate/docker/`.
 
 ## Modules
 
@@ -485,12 +521,11 @@ validation steps:
 | `attributes.py` | Attributes (`UniProtMatch`, `RcsbAttribute`, `FastaMatch`) and their cache |
 | `layout.py` | Folder templates |
 | `fetch.py` | Which files an entry needs; downloads |
-| `validate/` | The validation steps (see `validate/README.md`) |
-| `update/` | The previous update pipeline (pandas DataFrames); to be retired |
+| `install.py` | `install_chem_data` and `build_containers`: data and Docker images some steps need |
+| `validate/` | The validation steps (see `validate/README.md`) and the Dockerfiles of AUSPEX and Haruspex |
 
 ## Not yet done
 
-- The Coronavirus Structural Task Force setup as a ready-made project, and
-  retiring `update/` and the old scripts.
+- The Coronavirus Structural Task Force setup as a ready-made project.
 
 See `docs/source/design.md` for the plan.

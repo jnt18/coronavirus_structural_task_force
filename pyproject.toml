@@ -1,41 +1,47 @@
 [project]
-name = "coronavirus-structural-task-force"
+name = "cstf"
 version = "0.1.0"
-description = "Add your description here"
-readme = "README.md"
+description = "Search, download and validate PDB entries, as the Coronavirus Structural Task Force did"
+readme = "src/cstf/README.md"
 requires-python = ">=3.10"
+# Searching, downloading, the project database and README/website output.
 dependencies = [
-    "aiofiles>=25.1.0",
     "aiohttp>=3.14.3",
-    "auspex",
-    "bio>=1.8.3",
-    "biotempy==2.2.0a3",
-    "cctbx>=2025.11",
+    "biopython>=1.88",
     "gemmi>=0.7.5",
-    "grequests>=0.7.0",
-    "matplotlib>=3.10.8",
-    "mpi4py>=4.1.2",
-    "mpl-scatter-density>=0.8",
-    "numpy>=2.2.6",
-    "pandas>=2.3.3",
     "polars>=2.0.0",
-    "pyvista>=0.49.2",
     "rcsb-api>=1.7.3",
-    "regex>=2025.11.3",
-    "scikit-learn>=1.7.2",
+    "requests>=2.34.2",
+    "tqdm>=4.70.0",
+]
+
+[project.optional-dependencies]
+# The built-in validation steps. Not "cctbx": on PyPI that is cctbx-base plus
+# wxPython and IPython, which only its GUI needs (and wxPython has to be
+# compiled against GTK on Linux). Pinned to the release whose chem_data
+# cstf.install_chem_data() downloads.
+validate = [
+    "biotempy==2.2.0a3",
+    "cctbx-base==2025.11",
+    "matplotlib>=3.10.8",
+    "mrcfile>=1.5.4",
+    "numpy>=2.2.6",
+    "pillow>=12.3.0",
     "scipy>=1.15.3",
-    "seaborn>=0.13.2",
     "servalcat>=0.4.142",
-    "tabulate>=0.10.0",
+    "zstandard>=0.23.0",
+]
+# Haruspex's 3D map pictures (pulls in VTK); the step runs without them.
+render = [
+    "pyvista>=0.49.2",
 ]
 
 [dependency-groups]
 dev = [
+    "cstf[validate,render]",
     "ipykernel>=7.3.0",
     "ipywidgets>=8.1.9",
-    "matplotlib-inline>=0.2.1",
     "pytest>=9.1.1",
-    "pytest-asyncio>=1.4.0",
 ]
 docs = [
     "myst-parser>=4.0.1",
@@ -52,5 +58,5 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/cstf"]
 
-[tool.uv.sources]
-auspex = { git = "https://github.com/YunyunGao/AUSPEX.git" }
+[tool.pytest.ini_options]
+testpaths = ["tests"]

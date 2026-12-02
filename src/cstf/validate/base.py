@@ -71,6 +71,29 @@ class Metric:
 NO_METRICS: Mapping[str, Metric] = MappingProxyType({})
 
 
+def packages_missing(*modules: str, extra: str = "validate") -> str | None:
+    """Why a step's Python packages cannot be imported, if they cannot.
+
+    Args:
+        *modules: Top-level modules the step imports, e.g. ``"mmtbx"``.
+        extra: The cstf extra that installs them.
+
+    Returns:
+        A reason naming the missing modules and how to install them, or ``None``.
+    """
+    from importlib.util import find_spec
+
+    missing = [module for module in modules if find_spec(module) is None]
+    if not missing:
+        return None
+    return f"{', '.join(missing)} not installed; install cstf with pip install 'cstf[{extra}]'"
+
+
+def cctbx_missing() -> str | None:
+    """Why cctbx cannot be used, if it cannot (see ``packages_missing``)."""
+    return packages_missing("mmtbx", "iotbx", "libtbx")
+
+
 def chem_data_missing() -> str | None:
     """Why cctbx's ``chem_data`` reference data cannot be used, if it cannot.
 
@@ -78,15 +101,15 @@ def chem_data_missing() -> str | None:
         A reason, or ``None`` if the monomer library, Ramachandran/rotamer
         and CaBLAM data are installed.
     """
-    try:
-        import libtbx.load_env  # noqa: F401 - sets up libtbx.env
-        import libtbx
-    except ImportError:
-        return "cctbx is not installed"
+    reason = cctbx_missing()
+    if reason:
+        return reason
+    import libtbx.load_env  # noqa: F401 - sets up libtbx.env
+    import libtbx
+
     for part in ("geostd", "mon_lib", "rotarama_data", "cablam_data"):
         if not libtbx.env.find_in_repositories(relative_path=f"chem_data/{part}", optional=True):
-            return (f"cctbx's chem_data ({part}) is not installed; run "
-                    f"'uv run --with zstandard python scripts/setup_chem_data.py'")
+            return f"cctbx's chem_data ({part}) is not installed; run cstf.install_chem_data()"
     return None
 
 

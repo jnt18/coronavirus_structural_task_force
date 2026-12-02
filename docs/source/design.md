@@ -1,8 +1,8 @@
 # Design: projects, the database and the user interface
 
-Status: steps 1 to 6 of the order of work are implemented (`cstf.project`,
+Status: steps 1 to 8 of the order of work are implemented (`cstf.project`,
 `cstf.store`, `cstf.rcsb`, `cstf.attributes`, `cstf.layout`, `cstf.fetch`,
-`cstf.settings`); step 8 is a proposal. There is no command
+`cstf.settings`, `cstf.install`); step 9 is a proposal. There is no command
 line: a project is used from Python, and a scheduled job is a short script
 that opens the project and calls `update()`. Backward compatibility with the
 pickled DataFrames and the original `stats.db` is not a goal.
@@ -90,8 +90,8 @@ changes, its coverage is reset and it is searched again from the beginning.
 - **`search=False, download=False`** validates every downloaded entry that
   needs a step (or only `entries=`), without contacting RCSB.
 
-The Python presets in `cstf.update.config` become rcsb-api queries that ship
-with the package.
+The presets of the old update pipeline (`update/config.py`, now removed)
+become rcsb-api queries that ship with the package.
 
 ## Attributes and layout
 
@@ -408,8 +408,14 @@ RCSB, downloads and the validators.
 7. **Done.** Attributes as columns (typed single values, lists only for
    `many`), deposited numbers as metrics, `Project.open` adding to the
    definition, `website()` instead of exports.
-8. Turn the cstf setup into a preset project and retire the scripts and
-   pickles.
+8. **Done.** Installable with pip: core dependencies only for searching,
+   downloading and the database; the extras `validate` (cctbx-base instead
+   of cctbx, servalcat, BioTEMPy) and `render` (pyvista); cctbx imported
+   only inside the steps; the setup scripts became `cstf.install_chem_data`
+   and `cstf.build_containers`, with the Dockerfiles in the package; the old
+   `update/` pipeline and `run_pipeline` removed.
+9. Turn the cstf setup into a preset project and retire the remaining
+   scripts and pickles.
 
 ## Decisions
 

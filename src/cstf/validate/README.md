@@ -7,7 +7,7 @@ pipeline is in `utils/validate_pipline/` of
 <https://github.com/thorn-lab/coronavirus_structural_task_force>.
 
 This package does the same validations with open-source software that
-installs with the package: cctbx, servalcat, BioTEMPy and gemmi. AUSPEX and
+installs with pip (the `validate` extra): cctbx, servalcat, BioTEMPy and gemmi. AUSPEX and
 Haruspex run from Docker images. Phenix and CCP-EM are not needed. It works
 on any folder layout and any organism, not only SARS-CoV/SARS-CoV-2.
 
@@ -20,56 +20,36 @@ whose tools are missing (`ValidationStep.missing_requirements`). Each step
 also declares a `version` and the numbers it reports (`metrics`; see
 `base.py`).
 
-`run_pipeline` below runs the steps over entry folders listed in a pandas
-DataFrame, without a project. It relies on the output files to skip
-finished work.
-
-```python
-import pandas as pd
-from pathlib import Path
-from cstf.validate.orchestrator import run_pipeline
-
-df = pd.DataFrame(
-    {"path_in_repo": ["pdb/3c_like_proteinase/SARS-CoV-2/5rl4"],
-     "exp_method": ["X-RAY DIFFRACTION"]},
-    index=["5rl4"],
-)
-summary = run_pipeline(df, repo_path=Path("data"))  # all steps
-summary = run_pipeline(df, Path("data"), steps=["xtriage", "molprobity"])
-```
-
 Each entry folder needs a model (`{id}.pdb` and/or `{id}.cif`). X-ray
 entries also need reflections (`{id}.mtz`), and cryo-EM entries a map
-(`emd_*.map`/`.mrc`), ideally with the EMDB header `emd-*.xml`. The update
-pipeline in `cstf/update` downloads all of these. `run_pipeline` returns one
-status per entry and step (`done`, `skipped`, `no_input: …`,
-`not_applicable: …` or `error: …`) and never stops for a failing entry.
-There is also a command-line entry point:
+(`emd_*.map`/`.mrc`), ideally with the EMDB header `emd-*.xml`; the project
+downloads all of these. Each step returns a status (`done`, `skipped`,
+`no_input: …`, `not_applicable: …` or `error: …`) and never raises.
 
-```bash
-python -m cstf.validate.orchestrator entries.csv --repo-path data
+All steps except `pdb_redo` and `checkmymetal` need the `validate` extra
+(`pip install "cstf[validate] @ git+…"`). The cctbx-based steps (clashscore,
+reduce, molprobity, cablam, charts) also need cctbx's `chem_data` reference
+data (1.1 GB download, 4.6 GB on disk), and AUSPEX and Haruspex need Docker
+images. Both are set up from Python and state their size before
+downloading anything:
+
+```python
+import cstf
+cstf.install_chem_data()
+cstf.build_containers(auspex=True)        # ~2.9 GB image
+cstf.build_containers(haruspex="cpu")     # ~1.6 GB image
+cstf.build_containers(haruspex="gpu")     # ~7 GB, Linux + NVIDIA only
 ```
 
-AUSPEX and Haruspex need Docker and images that are built on request. The
-script states the download and disk size before building anything:
-
-```bash
-scripts/setup_validation_containers.sh --auspex            # ~2.9 GB image
-scripts/setup_validation_containers.sh --haruspex cpu      # ~1.6 GB image
-scripts/setup_validation_containers.sh --haruspex gpu      # ~7 GB, Linux + NVIDIA only
-```
-
-To use the GPU image, set `HARUSPEX_GPU=1` before running the pipeline.
-Without the images, those two steps fail and everything else runs. The
-cctbx-based steps (clashscore, reduce, molprobity, cablam, charts) need
-cctbx's `chem_data` reference data (1.1 GB download, 4.6 GB on disk):
-`uv run --with zstandard python scripts/setup_chem_data.py`.
+To use the GPU image, set `HARUSPEX_GPU=1` before running. Without what a
+step needs, the step is skipped with the reason and everything else runs.
+The Dockerfiles are in `docker/`.
 
 ## How it works
 
-- **`orchestrator.py`** builds the requested steps, starts one Docker
-  container per containerised tool for the whole batch, and runs the steps
-  over every entry in a fixed order.
+- **`orchestrator.py`** lists the steps in their fixed order
+  (`VALIDATION_STEP_CLASSES`) with the Docker images they run in, and finds
+  an entry's model and reflection files.
 - **`base.py`** defines `Entry`, which holds an entry's paths and metadata,
   and `ValidationStep`. `ValidationStep.run` handles the lifecycle shared by
   all steps: check the inputs, skip finished work, run, clean up after a
@@ -97,8 +77,9 @@ cctbx's `chem_data` reference data (1.1 GB download, 4.6 GB on disk):
 | `readme` | `readme.py` | `README.md` | all |
 
 Step options are passed per step, for example
-`run_pipeline(..., step_options={"em_map_fit": {"resolution": 3.5}})`. Each
-step's docstring lists its options.
+`project.update(step_options={"em_map_fit": {"resolution": 3.5}})`. Each
+step's docstring lists its options. The cctbx imports happen inside the
+steps' functions, so the step classes load without the `validate` extra.
 
 ## Differences from the original pipeline
 

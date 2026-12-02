@@ -13,14 +13,6 @@ import contextlib
 import io
 from pathlib import Path
 
-import mmtbx.model
-from iotbx.data_manager import DataManager
-from libtbx import phil
-from mmtbx.hydrogens import reduce_hydrogen
-from mmtbx.programs import reduce2
-from mmtbx.reduce import Optimizers
-from mmtbx.validation.clashscore2 import clashscore2
-
 from cstf.validate.base import Entry, chem_data_missing, Metric, ValidationStep
 
 
@@ -36,7 +28,10 @@ def reduce2_probe_parameters():
     Reduce2 notes breaks hydrogen bonds (cctbx issue #1072). Reduce2's own
     defaults (bump 100, H-bond 40) reproduced the legacy clashscores better.
     """
-    return phil.parse(reduce2.Program.master_phil_str).extract().probe
+    from libtbx.phil import parse
+    from mmtbx.programs.reduce2 import Program
+
+    return parse(Program.master_phil_str).extract().probe
 
 
 def add_hydrogens(model, *, do_flips=False, nuclear=False, with_report=False, preference_magnitude=1.0):
@@ -62,8 +57,12 @@ def add_hydrogens(model, *, do_flips=False, nuclear=False, with_report=False, pr
         The re-processed model with hydrogens, or ``(model, report)`` when
         ``with_report`` is true.
     """
+    from mmtbx.hydrogens.reduce_hydrogen import place_hydrogens
+    from mmtbx.model import manager as model_manager
+    from mmtbx.reduce.Optimizers import Optimizer
+
     with contextlib.redirect_stdout(io.StringIO()):
-        placer = reduce_hydrogen.place_hydrogens(
+        placer = place_hydrogens(
             model=model,
             use_neutron_distances=nuclear,
             n_terminal_charge="residue_one",
@@ -73,7 +72,7 @@ def add_hydrogens(model, *, do_flips=False, nuclear=False, with_report=False, pr
         )
         placer.run()
         model = placer.get_model()
-        optimizer = Optimizers.Optimizer(
+        optimizer = Optimizer(
             reduce2_probe_parameters(),
             True,
             model,
@@ -85,7 +84,7 @@ def add_hydrogens(model, *, do_flips=False, nuclear=False, with_report=False, pr
     # Re-process without restraints, as clashscore2 does after optimising.
     model.get_hierarchy().sort_atoms_in_place()
     model.get_hierarchy().atoms().reset_serial()
-    params = mmtbx.model.manager.get_default_pdb_interpretation_params()
+    params = model_manager.get_default_pdb_interpretation_params()
     interpretation = params.pdb_interpretation
     interpretation.allow_polymer_cross_special_position = True
     interpretation.clash_guard.nonbonded_distance_threshold = None
@@ -141,6 +140,9 @@ def run_clashscore(
     Returns:
         A ``mmtbx.validation.clashscore2.clashscore2`` result.
     """
+    from iotbx.data_manager import DataManager
+    from mmtbx.validation.clashscore2 import clashscore2
+
     model = data_manager.get_model()
     has_hydrogens = model.get_hierarchy().atoms().extract_element().strip().count("H") > 0
     if not (keep_hydrogens and has_hydrogens):
@@ -177,6 +179,8 @@ class ClashscoreStep(ValidationStep):
         return entry.molprobity_dir / "clashscore.txt"
 
     def execute(self, entry: Entry):
+        from iotbx.data_manager import DataManager
+
         data_manager = DataManager()
         data_manager.process_model_file(str(entry.model_path))
         result = run_clashscore(
