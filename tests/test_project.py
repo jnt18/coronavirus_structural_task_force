@@ -6,13 +6,13 @@ import warnings
 
 import pytest
 
-from cstf import Project, SettingsChanged
-from cstf.fetch import NotAvailable
-from cstf.attributes import RcsbAttribute
-from cstf.rcsb import leaf_values, load_query
-from cstf.store import gaps, merge_ranges
-from cstf.validate import orchestrator
-from cstf.validate.base import Metric, ValidationStep
+from tfvp import Project, SettingsChanged
+from tfvp.fetch import NotAvailable
+from tfvp.attributes import RcsbAttribute
+from tfvp.rcsb import leaf_values, load_query
+from tfvp.store import gaps, merge_ranges
+from tfvp.validate import orchestrator
+from tfvp.validate.base import Metric, ValidationStep
 
 QUERY = {"type": "terminal", "service": "text",
          "parameters": {"attribute": "rcsb_entity_source_organism.taxonomy_lineage.id",
@@ -196,7 +196,7 @@ def test_new_project_says_what_it_creates_and_open_needs_an_existing_database(se
     assert capsys.readouterr().out == f"Creating new database at {root / 'project.sqlite'}\n"
     make().close()
     assert capsys.readouterr().out == ""  # existing project: nothing new
-    with pytest.raises(FileNotFoundError, match="create a project with cstf.Project"):
+    with pytest.raises(FileNotFoundError, match="create a project with tfvp.Project"):
         Project.open(root / "projcet.sqlite")
     (root / "empty.sqlite").touch()
     with pytest.raises(ValueError, match="holds no project definition"):
@@ -619,7 +619,7 @@ RECEPTOR = "MSSSSWLLLSLVAVTAAQSTIEEQAKTFLDKFNHEAEDLFYQSSLASWNYNTNITEENVQNMNNAGDK
 
 
 def uniprot_entries():
-    from cstf.attributes import Product, Reference
+    from tfvp.attributes import Product, Reference
 
     return [Reference("P1", "Polyprotein", POLYPROTEIN, (
                 Product("Polyprotein", 1, 336), Product("nsp1", 1, 66), Product("nsp2", 67, 138),
@@ -630,7 +630,7 @@ def uniprot_entries():
 @pytest.fixture
 def fake_uniprot(monkeypatch):
     """UniProt without network; returns the list of fetched accessions."""
-    from cstf import attributes
+    from tfvp import attributes
 
     fetched = []
 
@@ -655,7 +655,7 @@ class FakeCache:
 
 
 def test_uniprot_match_uses_rcsb_mappings_and_splits_polyproteins(fake_uniprot):
-    from cstf.attributes import Context, UniProtMatch
+    from tfvp.attributes import Context, UniProtMatch
 
     rcsb = FakeRcsb()
     rcsb.alignments = {"a_1": [{"accession": "P1", "start": 67, "end": 138}],      # nsp2
@@ -697,7 +697,7 @@ def test_own_category_and_combined_folder_names(setup):
 
 
 def test_uniprot_products_with_the_same_sequence_keep_one_name():
-    from cstf.attributes import Product, Reference, consistent_names
+    from tfvp.attributes import Product, Reference, consistent_names
 
     short = Reference("P2", "Polyprotein 1a", POLYPROTEIN[:138], (Product("nsp2 (other name)", 67, 138),))
     renamed = consistent_names([uniprot_entries()[0], short])
@@ -744,8 +744,8 @@ def test_website_table_matches_the_original(setup, tmp_path):
 
 
 def test_readme_takes_the_overview_from_the_database(setup):
-    from cstf.project.readme import Readme
-    from cstf.validate.orchestrator import VALIDATION_STEP_CLASSES
+    from tfvp.project.readme import Readme
+    from tfvp.validate.orchestrator import VALIDATION_STEP_CLASSES
 
     project, root = validated_project(setup)
     entry = project._entries(["1abc"])[0]
@@ -756,7 +756,7 @@ def test_readme_takes_the_overview_from_the_database(setup):
 
 
 def test_update_can_rewrite_every_readme(setup, monkeypatch):
-    from cstf.project import readme
+    from tfvp.project import readme
 
     written = []
     monkeypatch.setattr(readme.Readme, "write", lambda self, project, entry: written.append(entry["id"]) or entry["id"])
@@ -770,7 +770,7 @@ def test_update_can_rewrite_every_readme(setup, monkeypatch):
 
 
 def test_path_lookup_and_missing_database(setup):
-    from cstf.rcsb import find_paths
+    from tfvp.rcsb import find_paths
 
     assert "entry.rcsb_primary_citation.journal_abbrev" in find_paths("journal_abbrev")
     assert find_paths("no_such_field") == []
@@ -833,3 +833,20 @@ def test_open_adds_what_is_passed_to_the_stored_definition(setup):
                      attributes={"description": RcsbAttribute("rcsb_entity_source_organism.ncbi_scientific_name")})
     Project.open(root / "project.sqlite", layout="{entry}", accept_changes=True, rcsb=lambda: rcsb).close()
     assert reopen(root, rcsb).layout_template == "{entry}"
+
+
+def test_project_in_memory_runs_and_can_be_saved(setup, tmp_path):
+    make, rcsb, _, root = setup
+    rcsb.add("1abc", "2026-01-10")
+    project = make(database=None, attributes=DESCRIPTION)
+    assert project.database is None and project.config()["database"] is None
+    project.update(start="beginning", end="2026-02-01")
+    assert project.entries()["id"].to_list() == ["1abc"]
+    saved = project.save(tmp_path / "copy" / "saved.sqlite")
+    with pytest.raises(FileExistsError):
+        project.save(saved)
+    project.close()
+    assert not (root / "project.sqlite").exists()
+    reopened = Project.open(saved, rcsb=lambda: rcsb)
+    assert reopened.data_root == root and reopened.entries()["id"].to_list() == ["1abc"]
+    reopened.close()

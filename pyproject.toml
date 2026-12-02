@@ -1,8 +1,8 @@
 [project]
-name = "cstf"
+name = "tfvp"
 version = "0.1.0"
-description = "Search, download and validate PDB entries, as the Coronavirus Structural Task Force did"
-readme = "src/cstf/README.md"
+description = "Task force validation pipeliner: search, download and validate PDB entries"
+readme = "src/tfvp/README.md"
 requires-python = ">=3.10"
 # Searching, downloading, the project database and README/website output.
 dependencies = [
@@ -19,7 +19,7 @@ dependencies = [
 # The built-in validation steps. Not "cctbx": on PyPI that is cctbx-base plus
 # wxPython and IPython, which only its GUI needs (and wxPython has to be
 # compiled against GTK on Linux). Pinned to the release whose chem_data
-# cstf.install_chem_data() downloads.
+# tfvp.install_chem_data() downloads.
 validate = [
     "biotempy==2.2.0a3",
     "cctbx-base==2025.11",
@@ -27,6 +27,10 @@ validate = [
     "mrcfile>=1.5.4",
     "numpy>=2.2.6",
     "pillow>=12.3.0",
+    # cctbx adds hydrogens to ligands missing from its monomer library with rdkit;
+    # rdkit releases after 2026.9.2 have no wheels for Python 3.10.
+    "rdkit>=2025.3.1; python_version >= '3.11'",
+    "rdkit>=2025.3.1,<2026.9.3; python_version < '3.11'",
     "scipy>=1.15.3",
     "servalcat>=0.4.142",
     "zstandard>=0.23.0",
@@ -38,7 +42,7 @@ render = [
 
 [dependency-groups]
 dev = [
-    "cstf[validate,render]",
+    "tfvp[validate,render]",
     "ipykernel>=7.3.0",
     "ipywidgets>=8.1.9",
     "pytest>=9.1.1",
@@ -56,7 +60,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/cstf"]
+packages = ["src/tfvp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

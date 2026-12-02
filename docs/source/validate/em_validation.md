@@ -29,7 +29,7 @@ project.update(steps=["em_map_fit"],
 
 `resolution` is used only when neither the model nor the EMDB header has
 one. `timeout` is in seconds per program (default 3600). servalcat and
-`biotempy` come with the `validate` extra (`pip install "cstf[validate] @ …"`),
+`biotempy` come with the `validate` extra (`pip install "tfvp[validate] @ …"`),
 so nothing else needs installing, on Windows as well.
 
 ## Agreement with CCP-EM

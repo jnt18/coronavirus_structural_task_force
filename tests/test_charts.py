@@ -4,9 +4,9 @@ import re
 
 import pytest
 
-pytest.importorskip("matplotlib", reason="needs cstf[validate]")
+pytest.importorskip("matplotlib", reason="needs tfvp[validate]")
 
-from cstf.validate.phenix_replication import charts, plots  # noqa: E402
+from tfvp.validate.phenix_replication import charts, plots  # noqa: E402
 
 
 def _points(n_favored, n_outliers):

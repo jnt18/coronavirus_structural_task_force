@@ -1,8 +1,8 @@
 # Design: projects, the database and the user interface
 
-Status: steps 1 to 8 of the order of work are implemented (`cstf.project`,
-`cstf.store`, `cstf.rcsb`, `cstf.attributes`, `cstf.layout`, `cstf.fetch`,
-`cstf.settings`, `cstf.install`); step 9 is a proposal. There is no command
+Status: steps 1 to 8 of the order of work are implemented (`tfvp.project`,
+`tfvp.store`, `tfvp.rcsb`, `tfvp.attributes`, `tfvp.layout`, `tfvp.fetch`,
+`tfvp.settings`, `tfvp.install`); step 9 is a proposal. There is no command
 line: a project is used from Python, and a scheduled job is a short script
 that opens the project and calls `update()`. Backward compatibility with the
 pickled DataFrames and the original `stats.db` is not a goal.
@@ -34,7 +34,7 @@ pickled DataFrames and the original `stats.db` is not a goal.
 | Output | The database, plus fixed formats | README per entry (written by `update`), the website table (`website()`) | Anything else: `sql()`, `entries()`, `metrics()` as DataFrames |
 
 Custom classes are passed to `Project` as objects, so extending the
-pipeline never means editing `cstf`.
+pipeline never means editing `tfvp`.
 
 ## Queries
 
@@ -45,7 +45,7 @@ That node is what the database stores (`query` table), so reopening a project
 needs neither the Python code nor the file that defined the query.
 
 Searches run through rcsb-api (paging, retries, rate limits). A stored node
-is wrapped as an rcsb-api query (`cstf.rcsb.StoredQuery`) and combined with
+is wrapped as an rcsb-api query (`tfvp.rcsb.StoredQuery`) and combined with
 the date window:
 - the window is `&`-ed on: release date or revision date in range;
 - the search asks for `polymer_entity` results (entities are needed for
@@ -55,7 +55,7 @@ the date window:
 
 Originally queries were JSON files only: that is what rcsb.org's query
 builder exports, it is plain data that a project file could reference, and
-it kept `cstf` independent of rcsb-api's object model. With the definition
+it kept `tfvp` independent of rcsb-api's object model. With the definition
 in the database, the JSON is still the stored form, but users can write
 queries in Python with rcsb-api instead of copying files.
 
@@ -95,7 +95,7 @@ become rcsb-api queries that ship with the package.
 
 ## Attributes and layout
 
-Attributes are what the project knows about its entries beyond what cstf
+Attributes are what the project knows about its entries beyond what tfvp
 itself needs, and what names things. Attributes are part of the definition,
 so each one is a column: an `"entity"` attribute a column of the `entity`
 table (a value per polymer entity), an `"entry"` attribute a column of the
@@ -107,7 +107,7 @@ or for attributes with `many = True` a JSON list. This replaced two
 name/value tables of JSON lists, which needed `json_each` and a join for
 every question.
 
-Besides the attribute columns, `entry` only keeps what cstf needs to run:
+Besides the attribute columns, `entry` only keeps what tfvp needs to run:
 method (which files), dates and version (revisions), EMDB IDs (maps),
 `has_experimental_data`, folder and supersession, plus the title, which
 is fetched with every entry because READMEs and the website show it;
@@ -136,8 +136,8 @@ reordering, which is a structural change.
   `entry.` (the entry seen from an entity), is an entry field and is
   stored once per entry; any other is an entity field. The path is checked
   with rcsb-api when the attribute is created, without a request; rcsb-api
-  silently completes a unique short path, so cstf also requires the full
-  one (the values are only found there). `cstf.rcsb.find_paths(name)` lists
+  silently completes a unique short path, so tfvp also requires the full
+  one (the values are only found there). `tfvp.rcsb.find_paths(name)` lists
   the full paths of a field name.
 - **`UniProtMatch()`** (the default `protein`): the UniProt protein, see below.
 - **`FastaMatch(paths)`**: the original pipeline's sequence-similarity search
@@ -181,7 +181,7 @@ the folders move.
 
 ## Validation
 
-`ValidationStep` (in `cstf.validate.base`) has three class-level hooks
+`ValidationStep` (in `tfvp.validate.base`) has three class-level hooks
 besides `name`, `execute` and `summarize`:
 
 ```python
@@ -269,20 +269,20 @@ later is just running again with it. All defaults are explicit values, not
 settings. The Coronavirus Structural Task Force setup:
 
 ```python
-import cstf
-from cstf.attributes import FastaMatch
+import tfvp
+from tfvp.attributes import FastaMatch
 from rcsbapi.search import AttributeQuery
 
 def taxon(taxonomy_id):
     return AttributeQuery("rcsb_entity_source_organism.taxonomy_lineage.id", "exact_match", taxonomy_id)
 
-project = cstf.Project(
-    "data/cstf.sqlite", data_root="data",
+project = tfvp.Project(
+    "data/tfvp.sqlite", data_root="data",
     queries={"sars-cov": taxon("694009"), "sars-cov-2": taxon("2697049")},
     attributes={"protein": FastaMatch(["fasta/seq_SARS-CoV.fasta", "fasta/seq_SARS-CoV-2.fasta"])},
     layout="pdb/{protein}/{query}/{entry}",
 )                                                 # prints when it creates the database
-project = cstf.Project.open("data/cstf.sqlite")   # later sessions; fails if the file is missing
+project = tfvp.Project.open("data/tfvp.sqlite")   # later sessions; fails if the file is missing
 
 steps = ["pdb_redo", "xtriage", "molprobity", "cablam", "clashscore", "em_map_fit", "auspex", "haruspex"]
 project.update(start="beginning", steps=steps, step_options={"em_map_fit": {"timeout": 7200}})
@@ -308,7 +308,7 @@ the result is compared with what the database holds. Additions (a query, an attr
 removing a query or attribute, reordering attributes, or changing the layout or data root raises
 `SettingsChanged`, listing the changes, unless `accept_changes=True` is
 passed. `Store` only records; the comparison is done by `Project` and
-`cstf.settings`.
+`tfvp.settings`.
 
 A computed attribute is saved as its import path plus the arguments from
 its `settings()` method and is recreated by `Project.open`; if that fails
@@ -322,7 +322,7 @@ added. Every attribute is a layout field and an `entries()` column.
 
 RCSB metadata (entries, UniProt mappings, polymer sequences, `RcsbAttribute` values)
 is fetched with rcsb-api's `DataQuery`, in concurrent batches. It calls
-`asyncio.run`, which fails inside Jupyter's running loop, so `cstf` runs it in
+`asyncio.run`, which fails inside Jupyter's running loop, so `tfvp` runs it in
 a worker thread. Downloads also run in a background thread with their own event
 loop and hand results to the caller's thread, which alone writes to the
 database. Progress bars use `tqdm.auto` (widgets in notebooks, text in
@@ -340,7 +340,7 @@ insidecorona.net/our-database, so it has its own method:
 original `stats` table, each filled from an entry field, `query`, an
 attribute or a metric; R values default to the deposited ones, as on the
 site) and with a path writes it as SQLite (`stats` table) or JSON. Each
-entry's `README.md` is written by `update()` (`cstf.project.readme`) for
+entry's `README.md` is written by `update()` (`tfvp.project.readme`) for
 every entry it validates; `readme="all"` rewrites the others too.
 
 ## Database schema
@@ -373,11 +373,11 @@ through numbered migrations.
 
 ## DataFrames
 
-Inside `cstf`, stages talk to the database and pass plain Python objects.
+Inside `tfvp`, stages talk to the database and pass plain Python objects.
 DataFrames only appear in what users get back: the views (`entries()`,
 `metrics()`, `status()`) and `project.sql(...)`, which reads a table or
 combines several (`project.tables()` lists their names).
-SQL is the way to join tables, rather than a DataFrame API of cstf's own;
+SQL is the way to join tables, rather than a DataFrame API of tfvp's own;
 pandas users read the same SQL with `pandas.read_sql_query` on
 `project.database`.
 They are polars DataFrames: polars avoids pandas' date handling and is
@@ -390,7 +390,7 @@ RCSB, downloads and the validators.
 1. **Done.** Database layer and `Project` (schema, migrations, query
    coverage), with select, attributes (from RCSB and computed, e.g.
    `FastaMatch`), layout, fetch, `update()`, `entries()` and `status()` (folders move when the layout or
-   an attribute changes). Validation reuses `cstf.validate`'s steps; a step's
+   an attribute changes). Validation reuses `tfvp.validate`'s steps; a step's
    optional `version` attribute (default 1) already triggers re-runs.
 2. **Done.** Validation scheduling: `version`, `metrics` and
    `missing_requirements` on each step, the `metric` table and
@@ -404,18 +404,22 @@ RCSB, downloads and the validators.
    definition in the database instead of a project file; rcsb-api for
    queries and data API requests.
 6. **Done.** Tables and SQL (`project.tables()`, `project.sql`), `config()`,
-   `Project` split into the `cstf/project/` package, command line removed.
+   `Project` split into the `tfvp/project/` package, command line removed.
 7. **Done.** Attributes as columns (typed single values, lists only for
    `many`), deposited numbers as metrics, `Project.open` adding to the
    definition, `website()` instead of exports.
 8. **Done.** Installable with pip: core dependencies only for searching,
    downloading and the database; the extras `validate` (cctbx-base instead
    of cctbx, servalcat, BioTEMPy) and `render` (pyvista); cctbx imported
-   only inside the steps; the setup scripts became `cstf.install_chem_data`
-   and `cstf.build_containers`, with the Dockerfiles in the package; the old
+   only inside the steps; the setup scripts became `tfvp.install_chem_data`
+   and `tfvp.build_containers`, with the Dockerfiles in the package; the old
    `update/` pipeline and `run_pipeline` removed.
-9. Turn the cstf setup into a preset project and retire the remaining
-   scripts and pickles.
+9. **Partly done.** `tfvp.presets` ships the Coronavirus Structural Task
+   Force's queries, attributes, FASTA files and folder layout; projects can
+   live in memory (`Project()` without a database, `save()`), and
+   `remove_chem_data`/`remove_containers` undo the setup. Still to do: the
+   weekly reports, sequence alignment and RMSD of the old pipeline, and
+   retiring the remaining scripts and pickles.
 
 ## Decisions
 

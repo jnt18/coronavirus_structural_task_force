@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.abspath("../../src"))
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
-project = "cstf"
+project = "tfvp"
 copyright = "2026, ThornLab"
 author = "ThornLab"
 release = "0.0.1"
@@ -29,7 +29,7 @@ extensions = [
 ]
 
 # The docs are built without installing the package's dependencies (cctbx needs wxPython, which
-# has no Linux wheels, so Read the Docs would have to compile it). Sphinx reads cstf from src/ and
+# has no Linux wheels, so Read the Docs would have to compile it). Sphinx reads tfvp from src/ and
 # these imports are replaced by stand-ins while the modules are documented.
 autodoc_mock_imports = ["Bio", "PIL", "aiohttp", "gemmi", "iotbx", "libtbx", "matplotlib", "mmtbx", "mrcfile",
                         "numpy", "polars", "pyvista", "rcsbapi", "requests", "scipy", "tqdm", "zstandard"]

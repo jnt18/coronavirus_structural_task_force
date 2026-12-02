@@ -4,11 +4,11 @@ import zipfile
 
 import pytest
 
-from cstf.validate.base import Entry, ValidationStep
-from cstf.validate.checkmymetal import metal_elements
-from cstf.validate.orchestrator import find_structure_files
-from cstf.validate.pdb_redo import extract_flat
-from cstf.validate.phenix_replication.molprobity import _flipped_residues
+from tfvp.validate.base import Entry, ValidationStep
+from tfvp.validate.checkmymetal import metal_elements
+from tfvp.validate.orchestrator import find_structure_files
+from tfvp.validate.pdb_redo import extract_flat
+from tfvp.validate.phenix_replication.molprobity import _flipped_residues
 
 PDB = """\
 ATOM      1  N   ALA A   1      11.104   6.134  -6.504  1.00  0.00           N
@@ -102,7 +102,7 @@ _______________________________________________________________________________
 
 
 def test_auspex_parse_report():
-    from cstf.validate.auspex import parse_report
+    from tfvp.validate.auspex import parse_report
 
     report = parse_report(AUSPEX_STDOUT)
     assert report["ice_ring_score_type"] == "helcaraxe"

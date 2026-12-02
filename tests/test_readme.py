@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from cstf.validate.base import Entry, ValidationStep
-from cstf.validate.readme import WriteReadmeStep
+from tfvp.validate.base import Entry, ValidationStep
+from tfvp.validate.readme import WriteReadmeStep
 
 
 class FakeLinks:

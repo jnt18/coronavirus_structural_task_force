@@ -1,10 +1,10 @@
-cstf
+tfvp
 =====================
 
 This package builds on work done by the Coronavirus Structural Taskforce to make searching and validating PDB entries more flexible.
 
 .. toctree::
-   :caption: cstf
+   :caption: tfvp
    :maxdepth: 2
 
    tutorial.md
