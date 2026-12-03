@@ -42,6 +42,8 @@ STEP_LABELS = {
     "molprobity": "MOLPROBITY",
     "charts": "MolProbity charts",
     "checkmymetal": "CheckMyMetal",
+    "sequence": "Sequence alignment",
+    "rmsd": "RMSD",
 }
 # Steps whose output all lives in validation/molprobity.
 MOLPROBITY_FAMILY = ("molprobity", "cablam", "clashscore", "reduce", "charts")
@@ -128,6 +130,8 @@ def render_readme(entry, summary, step_classes, links: LinkChecker,
         _data_summary(entry, done),
         _haruspex(entry, done.get("haruspex")),
         _checkmymetal(entry, done.get("checkmymetal")),
+        _sequence(entry, done.get("sequence")),
+        _rmsd(entry, done.get("rmsd")),
         _not_performed(entry, summary, step_classes),
         _external_links(entry, links),
     ]
@@ -239,6 +243,10 @@ def _validation_links(entry, done) -> list[str]:
         targets.append(("MOLPROBITY", entry.rel(entry.molprobity_dir)))
     if "xtriage" in done:
         targets.append(("XTRIAGE", done["xtriage"].get("log")))
+    if "sequence" in done:
+        targets.append(("SEQUENCE ALIGNMENT", done["sequence"].get("report")))
+    if "rmsd" in done:
+        targets.append(("RMSD", done["rmsd"].get("report")))
     if done.get("checkmymetal", {}).get("sites"):
         targets.append(("CHECKMYMETAL", done["checkmymetal"].get("directory")))
     return [
@@ -389,6 +397,42 @@ def _checkmymetal(entry, checkmymetal) -> str:
     if plots:
         lines += ["", "Plots: " + ", ".join(f"[{Path(f).name}]({f})" for f in plots)]
     return "\n".join(lines)
+
+
+def _sequence(entry, sequence) -> str:
+    """Per entity: reference, identity, mutations and unmodelled residues."""
+    entities = (sequence or {}).get("entities") or []
+    if not entities:
+        return ""
+    lines = ["## Sequence", "", "| Entity | Chains | Reference | Identity | Mutations | Unmodelled |",
+             "|---|---|---|---|---|---|"]
+    for entity in entities:
+        mutations = entity.get("mutations")
+        unmodelled = "; ".join(f"{chain}: {ranges}" for chain, ranges in entity.get("unmodelled", {}).items()
+                               if ranges)
+        lines.append("| {} | {} | {} | {} | {} | {} |".format(
+            entity["entity"], ", ".join(entity.get("chains", [])) or "–", entity.get("reference") or "–",
+            _fmt(entity.get("identity"), "{:.1f} %"),
+            ("–" if mutations is None else ", ".join(mutations) or "none"), unmodelled or "none"))
+    report = sequence.get("report")
+    if report and (entry.path / report).is_file():
+        lines += ["", "Alignments: [{}]({})".format(Path(report).name, report)]
+    return "\n".join(lines)
+
+
+def _rmsd(entry, rmsd) -> str:
+    """The closest and median RMSD to the other entries of the folder."""
+    if not rmsd or not rmsd.get("compared"):
+        return ""
+    text = ("Compared with {} other entries in {}: lowest Cα/P RMSD {:.2f} Å ({}), median {:.2f} Å.".format(
+        rmsd["compared"], rmsd.get("folder"), rmsd["rmsd_min"], rmsd["closest"], rmsd["rmsd_median"]))
+    report = rmsd.get("report")
+    if report and (entry.path / report).is_file():
+        text += " All comparisons: [{}]({}).".format(Path(report).name, report)
+    heatmap = rmsd.get("heatmap")
+    if heatmap and (entry.path / heatmap).is_file():
+        text += "\n\n![RMSD heatmap]({})".format(heatmap)
+    return "## RMSD\n\n" + text
 
 
 def _not_performed(entry, summary, step_classes) -> str:

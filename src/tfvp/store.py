@@ -124,6 +124,31 @@ MIGRATIONS = [
         summary TEXT                 -- JSON
     );
     """,
+    """
+    -- Every revision of an entry a search has seen (RCSB only reports the latest), for the weekly reports.
+    CREATE TABLE revision (
+        entry_id TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        version TEXT NOT NULL,
+        revision_date TEXT,
+        PRIMARY KEY (entry_id, version)
+    );
+    INSERT OR IGNORE INTO revision SELECT id, version, revision_date FROM entry WHERE version IS NOT NULL;
+    -- Structure comparisons of the rmsd step, one row per pair of entries (entry_1 < entry_2):
+    -- the chain pair with the lowest Calpha/P RMSD, for the entries' versions at the time.
+    CREATE TABLE rmsd_pair (
+        entry_1 TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        entry_2 TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        version_1 TEXT,
+        version_2 TEXT,
+        chain_1 TEXT,
+        chain_2 TEXT,
+        rmsd REAL,                   -- NULL: no chains to compare
+        aligned_atoms INTEGER,
+        settings TEXT NOT NULL,      -- JSON: the step options the pair was computed with
+        computed TEXT NOT NULL,
+        PRIMARY KEY (entry_1, entry_2)
+    );
+    """,
 ]
 LEVELS = ("entity", "entry")
 # Columns tfvp itself needs; every other column of entity and entry is an attribute.
@@ -349,6 +374,9 @@ class Store:
                         (*values, stamp, entry["id"]))
                     if row["version"] != entry.get("version"):
                         changed.append(entry["id"])
+                if entry.get("version"):
+                    self.db.execute("INSERT OR IGNORE INTO revision VALUES (?, ?, ?)",
+                                    (entry["id"], entry["version"], entry.get("revision_date")))
         return changed
 
     def upsert_entities(self, entities: Iterable[dict], query: str) -> None:
@@ -538,6 +566,38 @@ class Store:
                 entry["attributes"][name] = sorted({str(v) for v in items})
         return list(entries.values())
 
+    def entries_under(self, folder: str) -> list[dict]:
+        """Entries (not superseded) whose folder lies inside a folder.
+
+        Args:
+            folder: Folder relative to the data root; ``""`` is the data root itself.
+
+        Returns:
+            Dicts with ``id``, ``path``, ``version`` and ``method``, sorted by ID.
+        """
+        folder = folder.strip("/")
+        prefix = folder.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/" if folder else ""
+        return [dict(r) for r in self.db.execute(
+            "SELECT id, path, version, method FROM entry WHERE superseded_by IS NULL AND path IS NOT NULL "
+            "AND path LIKE ? ESCAPE '\\' ORDER BY id", (prefix + "%",))]
+
+    def entity_values(self, entry_id: str, attributes: dict[str, bool]) -> dict[str, dict]:
+        """An entry's entities (those a query matched) with their attribute values.
+
+        Args:
+            entry_id: Entry ID.
+            attributes: ``{name: many}`` of entity-level attributes.
+
+        Returns:
+            ``{entity_id: {name: value}}`` (lists decoded).
+        """
+        found = {}
+        for row in self.db.execute("SELECT * FROM entity WHERE entry_id = ? ORDER BY id", (entry_id,)):
+            row = dict(row)
+            found[row["id"]] = {name: (json.loads(row[name]) if many and row.get(name) is not None
+                                       else row.get(name)) for name, many in attributes.items()}
+        return found
+
     def set_path(self, entry_id: str, path: str) -> None:
         """Store an entry's folder (relative to the data root).
 
@@ -660,6 +720,85 @@ class Store:
             if (row["step"], row["name"]) in keys:
                 found.setdefault(row["entry_id"], {})[(row["step"], row["name"])] = row["value"]
         return found
+
+    # Revisions and structure comparisons --------------------------------------------
+
+    def revisions(self) -> list[dict]:
+        """Every recorded revision.
+
+        Returns:
+            Dicts with ``entry_id``, ``version`` and ``revision_date``.
+        """
+        return [dict(r) for r in self.db.execute("SELECT * FROM revision ORDER BY entry_id, version")]
+
+    def pairs(self, entry_id: str) -> dict[str, dict]:
+        """The stored comparisons of an entry, seen from it.
+
+        Args:
+            entry_id: Entry ID.
+
+        Returns:
+            ``{other_id: {...}}`` with ``chain``, ``other_chain``, ``version``,
+            ``other_version``, ``rmsd``, ``aligned_atoms`` and ``settings``.
+        """
+        found = {}
+        for row in self.db.execute("SELECT * FROM rmsd_pair WHERE entry_1 = ? OR entry_2 = ?", (entry_id, entry_id)):
+            mine, theirs = ("1", "2") if row["entry_1"] == entry_id else ("2", "1")
+            found[row[f"entry_{theirs}"]] = {
+                "chain": row[f"chain_{mine}"], "other_chain": row[f"chain_{theirs}"],
+                "version": row[f"version_{mine}"], "other_version": row[f"version_{theirs}"],
+                "rmsd": row["rmsd"], "aligned_atoms": row["aligned_atoms"], "settings": json.loads(row["settings"])}
+        return found
+
+    def set_pairs(self, rows: Iterable[dict]) -> None:
+        """Store comparisons, replacing earlier ones of the same entries.
+
+        Args:
+            rows: Dicts with ``entry``, ``other``, ``version``,
+                ``other_version``, ``chain``, ``other_chain``, ``rmsd``,
+                ``aligned_atoms`` and ``settings``.
+        """
+        stamp = now()
+        values = []
+        for r in rows:
+            mine = (r["entry"], r["version"], r["chain"])
+            theirs = (r["other"], r["other_version"], r["other_chain"])
+            first, second = (mine, theirs) if r["entry"] < r["other"] else (theirs, mine)
+            values.append((first[0], second[0], first[1], second[1], first[2], second[2], r["rmsd"],
+                           r["aligned_atoms"], json.dumps(r["settings"], sort_keys=True), stamp))
+        with self.db:
+            self.db.executemany("INSERT OR REPLACE INTO rmsd_pair VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", values)
+
+    def current_pairs(self, ids: Iterable[str]) -> list[dict]:
+        """Comparisons among entries, for their current versions.
+
+        Args:
+            ids: Entry IDs; only pairs of two of them are returned.
+
+        Returns:
+            Rows of ``rmsd_pair`` as dicts (``settings`` decoded).
+        """
+        ids = set(ids)
+        rows = []
+        for row in self.db.execute(
+                "SELECT p.* FROM rmsd_pair p JOIN entry a ON a.id = p.entry_1 JOIN entry b ON b.id = p.entry_2 "
+                "WHERE p.version_1 IS a.version AND p.version_2 IS b.version ORDER BY p.entry_1, p.entry_2"):
+            if row["entry_1"] in ids and row["entry_2"] in ids:
+                rows.append({**dict(row), "settings": json.loads(row["settings"])})
+        return rows
+
+    def succeeded_steps(self, step: str) -> set[str]:
+        """Entries with a successful result of a step.
+
+        Args:
+            step: Step name.
+
+        Returns:
+            Entry IDs.
+        """
+        return {r["entry_id"] for r in self.db.execute("SELECT entry_id, status FROM validation WHERE step = ?",
+                                                       (step,))
+                if not str(r["status"]).startswith(("error", "no_input", "not_applicable"))}
 
     # Runs --------------------------------------------------------------------------
 

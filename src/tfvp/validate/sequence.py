@@ -1,0 +1,234 @@
+"""Sequence alignment: the deposited sequence against its reference, and against what was modelled.
+
+The original pipeline's ``align.py`` appended to one
+``structure_sequence_alignment.txt`` per protein folder. Here each entry gets
+its own ``validation/sequence_alignment.txt``, rewritten when the entry is
+validated again, and per polymer entity of the mmCIF model:
+
+- **Reference vs deposited**: the entity's sequence aligned with the
+  reference sequence of its name (from the attribute that named it, see
+  ``SequenceStep``): identity, and the residues that differ, in the
+  reference's numbering (e.g. ``N501Y``).
+- **Deposited vs modelled**: per chain, the deposited residues without
+  coordinates, as ranges of the entity's sequence numbering.
+
+Chains come from the model itself (each residue's entity), not from entity
+numbers turned into chain letters as before.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from tfvp.validate.base import Entry, Metric, ValidationStep
+
+REPORT_NAME = "sequence_alignment.txt"
+NOT_ASSIGNED = ("not_assigned", "")
+
+
+def _first(entities: list[dict], key: str, pick):
+    values = [e[key] for e in entities if e.get(key) is not None]
+    return pick(values) if values else None
+
+
+class SequenceStep(ValidationStep):
+    """Align each polymer entity with its reference sequence and with its modelled residues.
+
+    Reference sequences come from the attribute named by ``reference``
+    (``FastaMatch`` and ``UniProtMatch`` give them, from what they cached
+    while naming the entities). Where an entity has several candidates (a
+    FASTA file with several strains of a protein), the best-scoring alignment
+    is kept. Alignments are global with free end gaps (BLOSUM62), so
+    constructs covering part of a protein align with that part.
+
+    Needs the mmCIF model; runs on any entry. Outside ``tfvp.Database.update``
+    (no ``entry.context``) only the deposited and modelled residues are compared.
+
+    Options:
+        reference: Attribute whose values name the reference sequences
+            (default ``"protein"``); ``""`` for no reference alignment.
+
+    Output: ``validation/sequence_alignment.txt``.
+    """
+
+    name = "sequence"
+    metrics = {
+        "identity": Metric("Lowest sequence identity of an entity to its reference", better="higher", unit="%"),
+        "mutations": Metric("Residues that differ from the reference sequences"),
+        "unmodelled": Metric("Deposited polymer residues without coordinates", better="lower", unit="%"),
+    }
+
+    def check_input(self, entry: Entry) -> str | None:
+        return None if entry.files.get("cif") else "no_input: needs the mmCIF model"
+
+    def target(self, entry: Entry) -> Path:
+        return entry.validation_dir / REPORT_NAME
+
+    def execute(self, entry: Entry) -> list[dict]:
+        import gemmi
+
+        structure = gemmi.read_structure(str(entry.files["cif"]))
+        if not structure.entities:
+            structure.setup_entities()
+        chains: dict[str, list[tuple[str, set[int]]]] = {}
+        for chain in structure[0]:
+            polymer = chain.get_polymer()
+            if len(polymer):
+                modelled = {residue.label_seq for residue in polymer if residue.label_seq is not None}
+                chains.setdefault(polymer[0].entity_id, []).append((chain.name, modelled))
+        entities = [e for e in structure.entities
+                    if e.entity_type == gemmi.EntityType.Polymer and e.full_sequence]
+        references = self._references(entry, [e.name for e in entities])
+        results = []
+        for entity in entities:
+            deposited = _one_letter(entity.full_sequence)
+            result = {"entity": entity.name, "chains": [name for name, _ in chains.get(entity.name, [])],
+                      "length": len(deposited), "unmodelled": {}}
+            for name, modelled in chains.get(entity.name, []):
+                result["unmodelled"][name] = sorted(set(range(1, len(deposited) + 1)) - modelled)
+            candidates = references.get(f"{entry.pdb_id.lower()}_{entity.name}", [])
+            if candidates and entity.polymer_type in (gemmi.PolymerType.PeptideL, gemmi.PolymerType.PeptideD):
+                result.update(align_reference(deposited, candidates))
+            result["deposited"] = deposited
+            results.append(result)
+        entry.validation_dir.mkdir(parents=True, exist_ok=True)
+        report = self.target(entry)
+        temporary = report.with_suffix(".tmp")
+        temporary.write_text(render_report(entry.pdb_id, results), encoding="utf-8")
+        temporary.replace(report)
+        return results
+
+    def _references(self, entry: Entry, entity_names: list[str]) -> dict[str, list[dict]]:
+        attribute = self.options.get("reference", "protein")
+        if entry.context is None or not attribute:
+            return {}
+        known = entry.context.entities(entry.pdb_id.lower())
+        values = {f"{entry.pdb_id.lower()}_{name}": known[f"{entry.pdb_id.lower()}_{name}"].get(attribute)
+                  for name in entity_names if f"{entry.pdb_id.lower()}_{name}" in known}
+        return entry.context.references(values, attribute)
+
+    def summarize(self, entry: Entry, result: list[dict]) -> dict:
+        entities = [{key: value for key, value in e.items() if key not in ("deposited", "alignment")}
+                    for e in result]
+        for e in entities:
+            e["unmodelled"] = {chain: ranges(missing) for chain, missing in e["unmodelled"].items()}
+        residues = sum(e["length"] * len(e["unmodelled"]) for e in entities)
+        unmodelled = sum(len(missing) for e in result for missing in e["unmodelled"].values())
+        return {
+            "report": entry.rel(self.target(entry)),
+            "entities": entities,
+            "identity": _first(entities, "identity", min),
+            "mutations": sum(len(e.get("mutations", [])) for e in entities) if any(
+                "mutations" in e for e in entities) else None,
+            "unmodelled": round(100 * unmodelled / residues, 2) if residues else None,
+        }
+
+
+def _one_letter(residues) -> str:
+    import gemmi
+
+    letters = (gemmi.find_tabulated_residue(name) for name in residues)
+    return "".join(r.one_letter_code.upper() if r is not None and r.one_letter_code.isupper() else "X"
+                   for r in letters)
+
+
+def _aligner():
+    from Bio.Align import PairwiseAligner, substitution_matrices
+
+    return PairwiseAligner(mode="global", substitution_matrix=substitution_matrices.load("BLOSUM62"),
+                           open_gap_score=-10, extend_gap_score=-0.5, end_gap_score=0)
+
+
+def align_reference(sequence: str, candidates: list[dict]) -> dict:
+    """Align a sequence with the best of its candidate reference sequences.
+
+    Args:
+        sequence: One-letter sequence (``X`` for unknown residues).
+        candidates: ``[{"name", "sequence", "start"}]``.
+
+    Returns:
+        ``{"reference", "reference_start", "reference_end", "identity",
+        "aligned", "mutations", "alignment"}``: identity in % of the aligned
+        residues, mutations as ``"N501Y"`` in the reference's numbering
+        (unknown residues are not counted), and the alignment as text.
+    """
+    aligner = _aligner()
+    best = None
+    for candidate in candidates:
+        reference = candidate["sequence"].upper()
+        if not reference:
+            continue
+        alignment = aligner.align(reference, sequence)[0]
+        if best is None or alignment.score > best[0].score:
+            best = (alignment, candidate, reference)
+    if best is None:
+        return {}
+    alignment, candidate, reference = best
+    aligned = identical = 0
+    mutations = []
+    for (r_start, r_end), (s_start, _) in zip(*alignment.aligned):
+        for offset in range(r_end - r_start):
+            ours, theirs = reference[r_start + offset], sequence[s_start + offset]
+            aligned += 1
+            if ours == theirs:
+                identical += 1
+            elif "X" not in (ours, theirs):
+                mutations.append(f"{ours}{candidate['start'] + r_start + offset}{theirs}")
+    blocks = alignment.aligned[0]
+    return {
+        "reference": candidate["name"],
+        "reference_start": candidate["start"] + int(blocks[0][0]) if len(blocks) else None,
+        "reference_end": candidate["start"] + int(blocks[-1][1]) - 1 if len(blocks) else None,
+        "identity": round(100 * identical / aligned, 2) if aligned else None,
+        "aligned": aligned,
+        "mutations": mutations,
+        "alignment": format(alignment),
+    }
+
+
+def ranges(numbers: list[int]) -> str:
+    """Numbers as ranges, e.g. ``[1, 2, 3, 7]`` → ``"1-3, 7"``."""
+    parts, start, previous = [], None, None
+    for number in sorted(numbers):
+        if start is None:
+            start = previous = number
+        elif number == previous + 1:
+            previous = number
+        else:
+            parts.append(f"{start}-{previous}" if previous > start else str(start))
+            start = previous = number
+    if start is not None:
+        parts.append(f"{start}-{previous}" if previous > start else str(start))
+    return ", ".join(parts)
+
+
+def render_report(pdb_id: str, entities: list[dict]) -> str:
+    """The text of ``sequence_alignment.txt``.
+
+    Args:
+        pdb_id: The entry.
+        entities: ``SequenceStep.execute`` results.
+
+    Returns:
+        The report.
+    """
+    lines = [f"Sequence alignment of {pdb_id.lower()}, written by tfvp.",
+             "Reference vs deposited: Biopython global alignment (BLOSUM62, free end gaps); target = reference, "
+             "query = deposited sequence.",
+             "Deposited vs modelled: residues of the deposited sequence without coordinates in the model "
+             "(numbered from 1 along the deposited sequence).", ""]
+    for entity in entities:
+        chains = ", ".join(entity["chains"]) or "none modelled"
+        if entity.get("reference"):
+            lines += [f">Entity {entity['entity']} (chains {chains}) vs reference {entity['reference']} "
+                      f"(residues {entity['reference_start']}-{entity['reference_end']})",
+                      f"Identity: {entity['identity']} % of {entity['aligned']} aligned residues",
+                      "Mutations (reference numbering): " + (", ".join(entity["mutations"]) or "none"),
+                      entity["alignment"].rstrip(), ""]
+        else:
+            lines += [f">Entity {entity['entity']} (chains {chains}): no reference sequence", entity["deposited"], ""]
+        for chain, missing in entity["unmodelled"].items():
+            lines.append(f">Entity {entity['entity']}, chain {chain}: deposited vs modelled")
+            lines.append(f"Unmodelled: {ranges(missing) or 'none'} ({len(missing)} of {entity['length']} residues)")
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"

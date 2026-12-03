@@ -8,6 +8,7 @@ up arguments and for contributors.
 :maxdepth: 1
 
 database
+context
 attributes
 layout
 presets
@@ -26,4 +27,6 @@ validate/haruspex
 validate/em_map_fit
 validate/phenix_replication
 validate/checkmymetal
+validate/sequence
+validate/rmsd
 ```

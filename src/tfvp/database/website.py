@@ -7,13 +7,13 @@ import sqlite3
 from pathlib import Path
 
 WEBSITE_COLUMNS = ("pdbid", "datapath", "github", "protein", "virus", "method", "hasRerefinement", "resolution",
-                   "rmsd", "rwork", "rfree", "description")
+                   "rmsd_median", "rwork", "rfree", "description")
 WEBSITE_SCHEMA = """
 CREATE TABLE stats (pdbid text, datapath text, github text, protein text, virus text, method text,
-                    hasRerefinement int, resolution real, rmsd real, rwork real, rfree real, description text)
+                    hasRerefinement int, resolution real, rmsd_median real, rwork real, rfree real, description text)
 """
 ENTRY_FIELDS = ("id", "title", "method", "release_date", "revision_date", "version", "path", "superseded_by")
-NUMBERS = ("resolution", "rwork", "rfree", "rmsd")
+NUMBERS = ("resolution", "rwork", "rfree", "rmsd_median")
 
 
 class WebsiteMixin:
@@ -21,7 +21,8 @@ class WebsiteMixin:
 
     def website(self, path: str | Path = "", *, protein: str = "protein", virus: str = "query",
                 description: str = "title", resolution: str = "deposited.resolution",
-                rwork: str = "deposited.r_work", rfree: str = "deposited.r_free", rmsd: str = "",
+                rwork: str = "deposited.r_work", rfree: str = "deposited.r_free",
+                rmsd_median: str = "rmsd.rmsd_median",
                 github: str = "", rerefinement: str = "pdb_redo"):
         """The table of insidecorona.net/our-database, one row per entry (superseded ones left out).
 
@@ -42,7 +43,9 @@ class WebsiteMixin:
             resolution: Source of ``resolution``.
             rwork: Source of ``rwork``; the original table showed deposited values.
             rfree: Source of ``rfree``.
-            rmsd: Source of ``rmsd`` (the original's NMR ensemble RMSD).
+            rmsd_median: Source of ``rmsd_median``: by default the median
+                RMSD to the other entries in the entry's folder (from the
+                ``rmsd`` step; renamed from the original table's ``rmsd``).
             github: Link template for ``github``, with ``{path}`` (the entry's
                 folder inside the data root) and ``{entry}``; ``""`` for none.
                 The original: ``"https://github.com/thorn-lab/coronavirus_structural_task_force/tree/master/{path}"``.
@@ -60,7 +63,7 @@ class WebsiteMixin:
 
         entries = self._entries()
         sources = {"protein": protein, "virus": virus, "description": description, "resolution": resolution,
-                   "rwork": rwork, "rfree": rfree, "rmsd": rmsd}
+                   "rwork": rwork, "rfree": rfree, "rmsd_median": rmsd_median}
         values = {column: _source_values(self, entries, source) for column, source in sources.items()}
         rerefined = {row["entry_id"] for row in self.store.db.execute(
             "SELECT entry_id, status FROM validation WHERE step = ?", (rerefinement,)) if succeeded(row["status"])}

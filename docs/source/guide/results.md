@@ -46,6 +46,34 @@ for example one row per entity and gene name:
 db.sql("SELECT en.entry_id, g.value AS gene FROM entity en, json_each(en.gene) g")
 ```
 
+## Structure comparisons
+
+The `rmsd` step stores the lowest RMSD of each pair of entries in a folder
+(see [Validation steps](validation.md)):
+
+```python
+db.rmsd("pdb/Neuraminidase/H1N1")           # one row per pair: entry_1, chain_1, entry_2, chain_2, rmsd, aligned_atoms
+db.rmsd("pdb/Neuraminidase/H1N1").pivot(on="entry_2", index="entry_1", values="rmsd")   # as a matrix
+db.rmsd_heatmap("pdb/Neuraminidase")        # draw heatmap.png for any folder
+```
+
+## Weekly reports
+
+Which entries were released or revised, per PDB release (Wednesday), from
+the database alone, so no files are needed:
+
+```python
+db.report()                                  # the latest release week: week, query, entry, change, date, version, protein
+db.report("2026-10-28", "2026-11-25", by="gene")
+db.write_reports("weekly_reports")           # {week}_update_report.txt and latest_update_report.txt
+```
+
+`write_reports` writes the task force's text reports: per query, the
+revised entries, the new entries and the new entries by protein (or the
+attribute given as `by`). They are rewritten, not appended to. Revisions are
+those the searches have seen, so for every revision to appear, search every
+week.
+
 ## pandas
 
 The DataFrames convert with `.to_pandas()` (which needs `pyarrow`), or
@@ -70,7 +98,7 @@ polars writes any of the DataFrames as CSV, Parquet or JSON, for example
 `db.website()` returns the table behind the Coronavirus Structural Task
 Force's website, one row per entry, with the columns of its `stats` table
 (`pdbid`, `datapath`, `github`, `protein`, `virus`, `method`,
-`hasRerefinement`, `resolution`, `rmsd`, `rwork`, `rfree`, `description`).
+`hasRerefinement`, `resolution`, `rmsd_median`, `rwork`, `rfree`, `description`).
 Given a path, it also writes it: `.db`/`.sqlite` as an SQLite file with a
 `stats` table, `.json` as the list the page loads.
 
@@ -81,7 +109,9 @@ db.website("site/stats.db", github="https://github.com/me/structures/tree/main/{
 Each column's source is an option: an entry field, `"query"`, an attribute
 or a metric. The defaults are `protein="protein"`, `virus="query"`,
 `description="title"`, `resolution="deposited.resolution"`,
-`rwork="deposited.r_work"` and `rfree="deposited.r_free"`, as on the site;
+`rwork="deposited.r_work"` and `rfree="deposited.r_free"`, as on the site,
+and `rmsd_median="rmsd.rmsd_median"`: the median RMSD to the other entries in
+the entry's folder (the original's `rmsd` column, renamed);
 `rfree="molprobity.r_free"` shows recalculated values instead.
 `hasRerefinement` is 1 where `pdb_redo` succeeded.
 

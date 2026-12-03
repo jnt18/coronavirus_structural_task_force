@@ -136,6 +136,9 @@ class Entry:
         files: Input files by kind: ``"pdb"``, ``"cif"``, ``"mtz"``.
         results: In-memory results shared between the steps of one run
             (e.g. MolProbity's result object, reused by the charts).
+        context: The database, for steps that need more than the entry's
+            own files (``tfvp.database.context.StepContext``); ``None`` when
+            a step runs outside ``tfvp.Database.update``.
     """
 
     pdb_id: str
@@ -143,6 +146,7 @@ class Entry:
     exp_method: str | None = None
     files: dict[str, Path | None] = field(default_factory=dict)
     results: dict[str, Any] = field(default_factory=dict)
+    context: Any = None
 
     def __post_init__(self):
         self.path = Path(self.path)
@@ -250,6 +254,11 @@ class ValidationStep:
     → ``summarize`` → record. Optionally they set ``version``, ``metrics``
     (the numbers in their ``summarize`` result worth comparing across
     entries) and ``missing_requirements`` (tools the step needs).
+
+    Steps that need more than the entry's own files (other entries,
+    attribute values, reference sequences) read ``entry.context``, and may
+    implement ``finish``, which ``tfvp.Database.update`` calls once after
+    the last entry.
 
     Args:
         skip_existing: Skip entries whose output is complete and recorded.
@@ -382,6 +391,16 @@ class ValidationStep:
             Any result object; it is passed to ``format_result`` and ``summarize``.
         """
         raise NotImplementedError
+
+    def finish(self, context) -> None:
+        """Work left after the last entry of a run, e.g. a figure over several entries.
+
+        Called once per run by ``tfvp.Database.update`` (also when no entry
+        needed the step); does nothing by default.
+
+        Args:
+            context: The database (``tfvp.database.context.StepContext``).
+        """
 
     def format_result(self, result) -> str:
         """Turn the ``execute`` result into a status string.

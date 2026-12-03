@@ -156,6 +156,8 @@ class RunMixin:
                 counts["errors"] += sum(status.startswith("error") for _, status, _ in outcomes)
                 if not keep_files:
                     counts["files_deleted"] += self._delete_transient(entry)
+            if validator is not None:
+                self._finish_steps(validator, classes)
         counts["waiting_for_files"] = len(waiting)
         if unplaced:
             counts["without_folder"] = len(unplaced)

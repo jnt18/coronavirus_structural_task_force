@@ -725,14 +725,14 @@ def test_website_table_matches_the_original(setup, tmp_path):
     db, _ = validated_database(setup)
     table = db.website(tmp_path / "stats.db", github="https://github.com/me/repo/tree/master/{path}")
     assert table.columns == ["pdbid", "datapath", "github", "protein", "virus", "method", "hasRerefinement",
-                             "resolution", "rmsd", "rwork", "rfree", "description"]
+                             "resolution", "rmsd_median", "rwork", "rfree", "description"]
     connection = sqlite3.connect(tmp_path / "stats.db")
     connection.row_factory = sqlite3.Row
     rows = [dict(r) for r in connection.execute("SELECT * FROM stats ORDER BY pdbid")]
     assert rows[0] == {"pdbid": "1abc", "datapath": "protein_of_1abc/q/1abc",
                        "github": "https://github.com/me/repo/tree/master/protein_of_1abc/q/1abc",
                        "protein": "protein of 1abc", "virus": "q", "method": "X-RAY DIFFRACTION",
-                       "hasRerefinement": 0, "resolution": 2.0, "rmsd": None, "rwork": 0.19, "rfree": 0.24,
+                       "hasRerefinement": 0, "resolution": 2.0, "rmsd_median": None, "rwork": 0.19, "rfree": 0.24,
                        "description": "t"}
     assert db.website(rfree="fake.half")["rfree"].to_list() == [21.0, 21.0]
     db.website(tmp_path / "stats.json")

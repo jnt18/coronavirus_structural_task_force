@@ -28,6 +28,8 @@ reports the numbers worth comparing as metrics (`db.metrics()`, see
 | `molprobity` | all | `validation/molprobity/molprobity.out` | `molprobity_score`, `clashscore`, `rama_favored_percent`, `rama_outliers_percent`, `rota_outliers_percent`, `cbeta_outliers`, `r_work`, `r_free` | `validate`, `chem_data` |
 | `charts` | all | `validation/molprobity/{id}_rama.pdf`, `{id}_multichart.pdf` | — | `validate`, `chem_data` |
 | `checkmymetal` | models with metals | `validation/checkmymetal/` | `metal_sites` | network |
+| `sequence` | all (mmCIF) | `validation/sequence_alignment.txt` | `identity`, `mutations`, `unmodelled` | — |
+| `rmsd` | all (mmCIF) | `validation/rmsd.csv`; `heatmap.png` in the compared folder | `rmsd_min`, `rmsd_median`, `compared` | the other entries' models; matplotlib for the heatmap |
 
 The steps run in this order. Each entry's `README.md` reports on all of
 them, listing those that have not run.
@@ -145,6 +147,65 @@ run first. The per-site table (JSON) and plots are kept. Options: `submit`
 See [X-ray and geometry validation](validation/xray_geometry.md) for how
 the cctbx steps compare with the task force's Phenix results.
 
+### `sequence`: sequence alignment
+
+Per polymer entity of the mmCIF model, two comparisons, written to
+`validation/sequence_alignment.txt` and shown in the README:
+
+- **Reference vs deposited.** The entity's sequence is aligned (Biopython,
+  BLOSUM62, global with free end gaps, so a construct aligns with the part
+  of the protein it covers) with the reference sequence of its name. The
+  report gives the identity and the residues that differ, in the
+  reference's numbering, for example `N501Y`.
+- **Deposited vs modelled.** Per chain, the residues of the deposited
+  sequence that have no coordinates, as ranges.
+
+The reference sequences come from the attribute named by the option
+`reference` (default `"protein"`): `FastaMatch` gives the FASTA sequences
+that matched the entity in its search, `UniProtMatch` the UniProt sequence,
+cut to the mature product for polyproteins (nsp5 is compared with nsp5, in
+UniProt numbering). Both kept what they need while naming the entities, so
+nothing is searched again. Entities of other attributes, RNA and DNA get only
+the second comparison. Chains are read from the model, so they are right
+however the chains are named.
+
+Metrics: `identity` (the lowest identity of an entity to its reference, in
+%), `mutations` (residues that differ from the references, all entities)
+and `unmodelled` (% of the deposited polymer residues without coordinates).
+
+### `rmsd`: structure comparison
+
+Compares each entry with the other entries in the folder its folder is in:
+with the layout `pdb/{protein}/{query}/{entry}`, the structures of the same
+protein from the same query. For each pair of entries, every pair of chains
+of entities with the same `protein` is superposed on its Cα (or P) atoms
+with gemmi, and the lowest RMSD is kept, with the two chains and the number
+of atoms superposed. Superpositions covering less than half of the shorter
+chain do not count.
+
+- Each pair is computed once per pair of revisions and kept in the
+  database (table `rmsd_pair`); new entries are compared with the earlier
+  ones, so weekly runs stay quick.
+- Each entry's comparisons are in `validation/rmsd.csv`, closest first. Its
+  metrics are `rmsd_min` (the closest structure), `rmsd_median` and
+  `compared` (how many entries); they change as entries are added to the
+  folder, and are updated after each run (the README and
+  `validation_summary.json` keep the values from when the entry was
+  validated).
+- After each run, `heatmap.png` is redrawn in every folder compared in:
+  the lowest RMSD of each pair of entries.
+
+Options: `depth` (0: the folder the entry's folder is in, the default; 1:
+one folder above, e.g. a protein across queries), `match` (the entity
+attribute chains must share, default `"protein"`; `""` compares all chains
+of the entities a query matched), `min_coverage` (default 0.5) and
+`heatmap` (default `True`).
+
+The other entries' models must be on disk, so with
+`update(keep_files=False)` there is nothing to compare with.
+`db.rmsd(folder)` and `db.rmsd_heatmap(folder)` read the stored comparisons
+(see [Results](results.md)).
+
 ## Your own steps
 
 A step is a subclass of `tfvp.validate.base.ValidationStep` with a `name`,
@@ -181,6 +242,11 @@ db.metrics(["resolution_check.resolution"])
   names the file whose existence marks the step as done.
 - **Options** passed in `step_options={"resolution_check": {...}}` are in
   `self.options`.
+- **The database.** `entry.context` (a
+  `tfvp.database.context.StepContext`) gives what is beyond the entry's own
+  files: the entry's attribute values and entities, other entries by folder,
+  and reference sequences. `finish(context)` runs once after the last entry
+  of a run, e.g. to draw a figure over several entries (as `rmsd` does).
 - A step class does not need to be importable later: steps are run
   options, not part of the definition.
 
@@ -204,6 +270,8 @@ input files.
 | PDB-REDO | `get_pdb_redo.sh` + cleanup | Same download, layout and cleanup | Today's databank entries (PDB-REDO 8.x) replace the old ones (7.x) |
 | Cryo-EM model-map fit | CCP-EM 1.5 (REFMAC FSCavg, TEMPy 1) | CCP-EM 2's job settings with servalcat and TEMPy 2 | Every number matches the CCP-EM 2 job (6nur); per-residue SMOC equals the 2021 run |
 | CheckMyMetal | Results page (PDF) and plots | Same server; per-site table (JSON) and plots | Same analysis |
+| Sequence alignment | One `structure_sequence_alignment.txt` per protein folder, appended to every week; chains from entity numbers | One file per entry, rewritten; chains from the model; mutations in reference numbering | Same comparisons; the reference is the sequence that matched |
+| RMSD | `RMSD.csv` and `heatmap.png` per protein folder; new against old entries; kept the highest RMSD of the chain pairs | Pairs in the database, `rmsd.csv` per entry, heatmap per folder; lowest RMSD of matching chains | The original reported the worst chain pair, here the best |
 | README | Text slicing; header values; GitHub links | Measured values only; missing steps listed; relative links | Some original READMEs contained garbage or empty values |
 
 Known gaps:

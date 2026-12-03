@@ -25,9 +25,11 @@ are not repeated. Downloads run in a background thread with their own event
 loop, so runs work in Jupyter notebooks as well as in scripts.
 """
 
+from tfvp.database.compare import CompareMixin
 from tfvp.database.definition import (ALL_STEPS, DEFAULT_ATTRIBUTES, DEFAULT_LAYOUT, NO_OPTIONS, DefinitionMixin,
                                       MissingDataRoot, SettingsChanged)
 from tfvp.database.files import FilesMixin
+from tfvp.database.reports import ReportsMixin
 from tfvp.database.results import ResultsMixin
 from tfvp.database.run import RunMixin
 from tfvp.database.search import SearchMixin
@@ -39,7 +41,7 @@ __all__ = ["ALL_STEPS", "DEFAULT_ATTRIBUTES", "DEFAULT_LAYOUT", "NO_OPTIONS", "D
 
 
 class Database(DefinitionMixin, SearchMixin, FilesMixin, ValidationMixin, RunMixin, ResultsMixin,
-               WebsiteMixin):
+               CompareMixin, ReportsMixin, WebsiteMixin):
     """Define a database, creating its SQLite file if it does not exist.
 
     The definition is stored in the file; later sessions reopen it with

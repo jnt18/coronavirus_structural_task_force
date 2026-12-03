@@ -76,7 +76,8 @@ force did. The task force's files for SARS-CoV, SARS-CoV-2 and H3N2 ship
 with `tfvp` in `tfvp.presets.FASTA_DIR`. Entities with no hit get the name
 whose hits overlap most with theirs; other polymers their polymer type.
 Options: `evalue` (the search's cutoff, default 1) and `workers`
-(concurrent searches, default 10).
+(concurrent searches, default 10). Which sequences matched each entity is
+kept in the database, for the `sequence` validation step.
 
 ### `RcsbAttribute(path)`: any field of RCSB's data API
 

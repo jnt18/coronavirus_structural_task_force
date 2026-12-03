@@ -37,12 +37,14 @@ One table per kind of record. `db.tables()` lists them and
 | `metric` | number | `entry_id`, `step`, `name`, `value`; step `deposited` holds the header's `resolution`, `r_work` and `r_free` |
 | `validation` | step run on an entry | `entry_id`, `step`, `step_version`, `entry_version` (the revision validated), `status`, `result` (JSON), `finished` |
 | `file` | file an entry needs | `entry_id`, `name`, `kind`, `url`, `revision`, `status` (`ok`, `unavailable`, `error`, `deleted`), `size`, `transient`, `error`, `updated` |
+| `revision` | revision of an entry a search has seen | `entry_id`, `version`, `revision_date` (for the weekly reports) |
+| `rmsd_pair` | pair of entries the `rmsd` step compared | `entry_1`, `entry_2`, `version_1`, `version_2`, `chain_1`, `chain_2`, `rmsd`, `aligned_atoms`, `settings` (JSON), `computed` |
 | `query` | query | `name`, `json` (the RCSB Search API node), `added` |
 | `coverage` | date range a query was searched for | `query`, `start`, `end` |
 | `run` | `update()` run | `id`, `kind`, `started`, `finished`, `start_date`, `end_date`, `summary` (its counts, JSON) |
 | `meta` | setting | `key`, `value` (JSON): the definition |
 | `attribute_done` | computed attribute value | `level`, `id`, `name` (bookkeeping, so values are computed once) |
-| `cache` | fetched record | `namespace`, `key`, `value` (JSON), `fetched`: data attributes fetched elsewhere, such as UniProt entries |
+| `cache` | fetched record | `namespace`, `key`, `value` (JSON), `fetched`: data attributes fetched elsewhere, such as UniProt entries, and what they matched (the reference sequences of the `sequence` step) |
 
 Conventions:
 - Dates are ISO text (`YYYY-MM-DD`), timestamps UTC ISO text.

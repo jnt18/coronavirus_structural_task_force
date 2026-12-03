@@ -20,7 +20,7 @@ This page is for contributors: how `tfvp` is put together and why. Using
 
 | Module | Contents |
 |---|---|
-| `tfvp/database/` | `Database`, one mixin per part: `definition.py` (creating, opening, `config()`, `save()`), `search.py` (search, attributes, folders), `files.py` (downloads), `validation.py` (choosing and running steps, `reindex()`), `run.py` (`update()`), `results.py` (views, `tables()`, `sql()`), `website.py` and `readme.py` (each entry's README) |
+| `tfvp/database/` | `Database`, one mixin per part: `definition.py` (creating, opening, `config()`, `save()`), `search.py` (search, attributes, folders), `files.py` (downloads), `validation.py` (choosing and running steps, `reindex()`), `run.py` (`update()`), `results.py` (views, `tables()`, `sql()`), `compare.py` (`rmsd()`, `rmsd_heatmap()`), `reports.py` (weekly reports), `website.py`, `readme.py` (each entry's README) and `context.py` (what steps read from the database) |
 | `tfvp/store.py` | `Store`, the SQLite file: schema, migrations, reading and writing records |
 | `tfvp/settings.py` | The definition as stored, and which changes are structural |
 | `tfvp/rcsb.py` | RCSB search and data API through rcsb-api; path checks (`resolve_path`, `find_paths`) |
@@ -29,7 +29,7 @@ This page is for contributors: how `tfvp` is put together and why. Using
 | `tfvp/fetch.py` | Which files an entry needs; the asynchronous downloader; structure factors to MTZ |
 | `tfvp/install.py` | chem_data and the Docker images: installing and removing them |
 | `tfvp/presets.py`, `tfvp/fasta/` | The task force's definitions and reference sequences |
-| `tfvp/validate/` | `base.py` (`ValidationStep`, `Entry`, `Metric`), `steps.py` (the built-in steps in run order), one module per step, `phenix_replication/` (the cctbx steps), `docker_service.py` (containers), `readme.py` (rendering an entry's README) and `docker/` (the Dockerfiles) |
+| `tfvp/validate/` | `base.py` (`ValidationStep`, `Entry`, `Metric`), `steps.py` (the built-in steps in run order), one module per step (`sequence.py` and `rmsd.py` for the comparisons), `phenix_replication/` (the cctbx steps), `docker_service.py` (containers), `readme.py` (rendering an entry's README) and `docker/` (the Dockerfiles) |
 
 ## The definition and the store
 
@@ -81,6 +81,24 @@ never raises: an exception becomes an `error: …` status and the step's new
 output files are removed. A failure never replaces an earlier success in
 the summary. `missing_requirements()` is checked once per run, so a missing
 tool is reported once instead of failing every entry.
+
+Steps that need more than the entry's files read `entry.context`, a
+`StepContext` (`database/context.py`): the entry's attribute values and
+entities, entries by folder, reference sequences and the stored comparisons.
+Reference sequences come from the attribute that named the entities
+(`reference_sequences`); `FastaMatch` and `UniProtMatch` cache, while
+computing, which sequences matched, so the `sequence` step searches nothing.
+After the last entry `update()` calls every step's `finish(context)`; the
+`rmsd` step uses it to update the other entries of the folders it compared
+in (their metrics and `rmsd.csv`) and redraw the heatmaps once per run
+rather than once per entry. Its pairs (table `rmsd_pair`) carry both
+entries' versions and the step's settings, so a pair is recomputed only
+when one entry was revised or the options changed; models are read once per
+run and reduced to their Cα and P atoms.
+
+Each search also records the version it sees in the `revision` table, so
+the weekly reports (`reports.py`) can list revisions RCSB no longer reports
+(it only gives the latest).
 
 Heavy imports (cctbx, matplotlib, numpy, scipy) happen inside the steps'
 functions, so the step classes, and with them `tfvp` itself, load without

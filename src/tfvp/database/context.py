@@ -1,0 +1,136 @@
+"""What validation steps can read from the database (``Entry.context``).
+
+Most steps only need the entry's own files. Steps that compare an entry with
+other entries, or with reference sequences, read the rest from a
+``StepContext``, which ``tfvp.Database.update`` puts on every ``Entry`` as
+``entry.context`` and passes to ``ValidationStep.finish``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from pathlib import Path, PurePosixPath
+
+from tfvp.attributes import level_of, many_of
+
+
+class StepContext:
+    """Read access to a database for validation steps, plus the few writes comparisons need.
+
+    Args:
+        db: The ``tfvp.Database``.
+    """
+
+    def __init__(self, db):
+        self._db = db
+
+    @property
+    def data_root(self) -> Path:
+        """The folder the entry folders are in."""
+        return self._db.data_root
+
+    @property
+    def attributes(self) -> Mapping[str, object]:
+        """The database's attributes, ``{name: attribute}``."""
+        return self._db.attributes
+
+    def entry(self, entry_id: str) -> dict | None:
+        """An entry with its queries and attribute values.
+
+        Args:
+            entry_id: Entry ID.
+
+        Returns:
+            The entry as ``Store.entries`` gives it (``path``, ``version``,
+            ``values``, ...), or ``None`` if the database has no such entry.
+        """
+        found = self._db.store.entries([entry_id], include_superseded=True, attributes=self._db._shapes())
+        return found[0] if found else None
+
+    def entries_under(self, folder: str) -> list[dict]:
+        """Entries (not superseded) whose folder lies inside a folder.
+
+        Args:
+            folder: Folder relative to the data root; ``""`` for all entries.
+
+        Returns:
+            Dicts with ``id``, ``path``, ``version`` and ``method``.
+        """
+        return self._db.store.entries_under(folder)
+
+    def entities(self, entry_id: str) -> dict[str, dict]:
+        """An entry's entities that a query matched, with their entity-level attribute values.
+
+        Args:
+            entry_id: Entry ID.
+
+        Returns:
+            ``{entity_id: {attribute: value}}``, e.g. ``{"6m0j_2": {"protein": ["Spike glycoprotein"]}}``.
+        """
+        shapes = {name: many_of(attribute) for name, attribute in self._db.attributes.items()
+                  if level_of(attribute) == "entity"}
+        return self._db.store.entity_values(entry_id, shapes)
+
+    def references(self, values: Mapping[str, object], attribute: str) -> dict[str, list[dict]]:
+        """Reference sequences of entities, from the attribute that named them.
+
+        An attribute can give the sequences behind its values with a
+        ``reference_sequences(records, context)`` method; ``FastaMatch`` and
+        ``UniProtMatch`` do, from what they cached while naming the entities.
+
+        Args:
+            values: ``{entity_id: value of the attribute}``.
+            attribute: The attribute's name, e.g. ``"protein"``.
+
+        Returns:
+            ``{entity_id: [{"name", "sequence", "start"}]}``, candidates for
+            each entity (``start``: the number of the sequence's first
+            residue in the reference's numbering); empty if the attribute
+            does not exist or gives no sequences.
+        """
+        source = self._db.attributes.get(attribute)
+        if source is None or not hasattr(source, "reference_sequences") or not values:
+            return {}
+        records = [{"id": key, "value": value} for key, value in values.items()]
+        return source.reference_sequences(records, self._db._context())
+
+    def pairs(self, entry_id: str) -> dict[str, dict]:
+        """An entry's stored structure comparisons (see ``Store.pairs``)."""
+        return self._db.store.pairs(entry_id)
+
+    def current_pairs(self, ids: Iterable[str]) -> list[dict]:
+        """Comparisons among entries at their current versions (see ``Store.current_pairs``)."""
+        return self._db.store.current_pairs(ids)
+
+    def set_pairs(self, rows: Iterable[dict]) -> None:
+        """Store structure comparisons (see ``Store.set_pairs``)."""
+        self._db.store.set_pairs(rows)
+
+    def succeeded(self, step: str) -> set[str]:
+        """IDs of the entries with a successful result of a step."""
+        return self._db.store.succeeded_steps(step)
+
+    def set_metrics(self, entry_id: str, step: str, values: Mapping[str, float | None]) -> None:
+        """Replace a step's numbers for an entry, e.g. after later entries changed them.
+
+        Args:
+            entry_id: Entry ID.
+            step: Step name.
+            values: ``{metric name: value}``.
+        """
+        self._db.store.set_metrics(entry_id, step, dict(values))
+
+
+def folder_above(path: str, depth: int) -> str:
+    """The folder ``depth`` levels above an entry's parent folder.
+
+    Args:
+        path: Entry folder relative to the data root, e.g. ``"pdb/Spike/SARS-CoV-2/6m0j"``.
+        depth: 0 for the folder the entry folder is in, 1 for the one above, ...
+
+    Returns:
+        The folder relative to the data root (``""`` once the data root is reached).
+    """
+    parents = PurePosixPath(path).parents
+    folder = parents[min(depth, len(parents) - 1)]
+    return "" if str(folder) == "." else folder.as_posix()

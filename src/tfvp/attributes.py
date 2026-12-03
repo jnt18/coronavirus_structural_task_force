@@ -36,6 +36,13 @@ fetched once and names stay the same. An optional ``check(context)`` method
 runs when the attribute is added to a database and raises ``ValueError`` if
 it cannot work.
 
+An attribute that names entities after reference sequences can also give
+those sequences, for the ``sequence`` validation step, with a
+``reference_sequences(records, context)`` method: ``records`` are
+``{"id": entity_id, "value": its value}`` and the result is
+``{entity_id: [{"name", "sequence", "start"}]}``, candidates for each entity
+(``start`` numbers the sequence's first residue in the reference).
+
 The database records an attribute as its import path plus the arguments
 returned by its ``settings()`` method (none if it has no such method), so
 ``Database.open`` can recreate it. Classes that cannot be imported again
@@ -59,6 +66,7 @@ Built in:
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import logging
 import re
@@ -143,6 +151,10 @@ class FastaMatch:
     hit get the name whose hits overlap most with the hits of the entity's
     own sequence; other polymers get their polymer type (e.g. ``rna``).
 
+    Which reference sequences found each entity is kept in the database's
+    cache, so the ``sequence`` step aligns an entity with the sequences that
+    matched it (see ``reference_sequences``) without searching again.
+
     Args:
         paths: FASTA files with one sequence per protein.
         workers: Concurrent RCSB searches.
@@ -158,6 +170,9 @@ class FastaMatch:
         self.workers = workers
         self.evalue = evalue
         self.chunk = chunk
+        digest = hashlib.sha1("\n".join(f"{n}:{q}" for n, q in self.proteins).encode()).hexdigest()[:12]
+        # Different FASTA files give different matches, so each set has its own cache.
+        self.namespace = f"fasta_match:{digest}"
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}({', '.join(f'{k}={v!r}' for k, v in self.settings().items())})"
@@ -210,12 +225,20 @@ class FastaMatch:
         entities = [{**e, **polymers.get(e["id"], {})} for e in entities]
         names = {}
         for start in range(0, len(entities), self.chunk):
-            names.update(self._compute_chunk(entities[start:start + self.chunk]))
+            chunk_names, matched = self._compute_chunk(entities[start:start + self.chunk])
+            names.update(chunk_names)
+            context.cache.set(self.namespace, matched)
         return names
 
-    def _compute_chunk(self, entities: list[dict]) -> dict[str, str]:
+    def _compute_chunk(self, entities: list[dict]) -> tuple[dict[str, str], dict[str, list[int]]]:
         ids = [e["id"] for e in entities]
-        reference_hits = self._hits(self.proteins, ids, "Sequence search")
+        by_sequence = self._hits(list(enumerate(q for _, q in self.proteins)), ids, "Sequence search")
+        matched: dict[str, list[int]] = {entity_id: [] for entity_id in ids}  # reference sequences that hit
+        reference_hits: dict[str, set[str]] = {}
+        for index, hits in by_sequence.items():
+            reference_hits.setdefault(self.proteins[index][0], set()).update(hits)
+            for entity_id in hits:
+                matched.setdefault(entity_id, []).append(index)
         names = {}
         for name, hits in reference_hits.items():
             for entity_id in hits:
@@ -238,7 +261,29 @@ class FastaMatch:
                 if share > best_share:
                     best, best_share = name, share
             names[entity["id"]] = best
-        return names
+        return names, matched
+
+    def reference_sequences(self, records: list[dict], context: Context) -> dict[str, list[dict]]:
+        """The reference sequences behind entities' names.
+
+        Args:
+            records: ``{"id": entity_id, "value": name}`` per entity.
+            context: The database context.
+
+        Returns:
+            ``{entity_id: [{"name", "sequence", "start": 1}]}``: the
+            sequences that found the entity in the search, as cached by
+            ``compute``; for entities named by their neighbours' hits (or
+            computed before the cache existed), every sequence of their name.
+        """
+        cached = context.cache.get(self.namespace, [r["id"] for r in records])
+        found = {}
+        for record in records:
+            indices = cached.get(record["id"]) or [i for i, (name, _) in enumerate(self.proteins)
+                                                   if name == record["value"]]
+            found[record["id"]] = [{"name": self.proteins[i][0], "sequence": self.proteins[i][1], "start": 1}
+                                   for i in indices]
+        return found
 
 
 # Context for computed attributes -----------------------------------------------------------
@@ -445,6 +490,28 @@ def consistent_names(references: Sequence[Reference]) -> list[Reference]:
     return renamed
 
 
+def best_product(reference: Reference, start: int, end: int) -> Product | None:
+    """The product of a split protein that best matches an aligned region (overlap divided by union).
+
+    Args:
+        reference: The UniProt entry.
+        start: First aligned residue of its sequence (1-based).
+        end: Last aligned residue.
+
+    Returns:
+        The product, or ``None`` if the protein is not split or no product overlaps the region.
+    """
+    if not reference.is_split:
+        return None
+
+    def overlap(product):
+        return max(0, min(end, product.end) - max(start, product.start) + 1)
+
+    best = max(reference.products, key=lambda p: (overlap(p) / (max(end, p.end) - min(start, p.start) + 1),
+                                                  -(p.end - p.start)))
+    return best if overlap(best) else None
+
+
 def name_region(reference: Reference, start: int, end: int) -> list[str]:
     """Names for an aligned region of a UniProt entry.
 
@@ -464,18 +531,13 @@ def name_region(reference: Reference, start: int, end: int) -> list[str]:
     Returns:
         Names, best first.
     """
-    if not reference.is_split:
+    best = best_product(reference, start, end)
+    if best is None:
         return [reference.name]
 
     def overlap(product):
         return max(0, min(end, product.end) - max(start, product.start) + 1)
 
-    def jaccard(product):
-        return overlap(product) / (max(end, product.end) - min(start, product.start) + 1)
-
-    best = max(reference.products, key=lambda p: (jaccard(p), -(p.end - p.start)))
-    if not overlap(best):
-        return [reference.name]
     names = [best.name]
     for product in reference.products:
         separate = product.end < best.start or product.start > best.end
@@ -574,6 +636,7 @@ class UniProtMatch:
         entities = [{**e, **polymers.get(e["id"], {})} for e in entities]
         proteins = {e["id"] for e in entities if (e.get("polymer_type") or "protein").lower() == "protein"}
         mapped = context.rcsb.uniprot_alignments(sorted(proteins)) if proteins else {}
+        context.cache.set("uniprot_alignment", {entity_id: mapped.get(entity_id, []) for entity_id in proteins})
         known = self.references({a["accession"] for found in mapped.values() for a in found}, context)
         matcher = None
         values = {}
@@ -591,6 +654,43 @@ class UniProtMatch:
             names = list(dict.fromkeys(self.rename.get(n, n) for n in names))
             values[entity["id"]] = names or ([self.unmatched] if self.unmatched else [])
         return values
+
+
+    def reference_sequences(self, records: list[dict], context: Context) -> dict[str, list[dict]]:
+        """The UniProt sequences entities were named after.
+
+        Args:
+            records: ``{"id": entity_id, "value": names}`` per entity.
+            context: The database context.
+
+        Returns:
+            ``{entity_id: [{"name", "sequence", "start"}]}``: per UniProt
+            entry RCSB maps the entity to, the mature product it covers (for
+            split proteins such as polyproteins) or the whole sequence, in
+            UniProt numbering. Entities without an RCSB mapping get none.
+        """
+        ids = [r["id"] for r in records]
+        mapped = context.cache.get("uniprot_alignment", ids)
+        missing = [i for i in ids if i not in mapped]
+        if missing:  # named before the mappings were cached
+            fetched = context.rcsb.uniprot_alignments(missing)
+            mapped.update({i: fetched.get(i, []) for i in missing})
+            context.cache.set("uniprot_alignment", {i: mapped[i] for i in missing})
+        known = self.references({a["accession"] for found in mapped.values() for a in found}, context)
+        found = {}
+        for entity_id in ids:
+            sequences = []
+            for alignment in mapped.get(entity_id, []):
+                reference = known.get(alignment["accession"])
+                if reference is None:
+                    continue
+                product = best_product(reference, alignment["start"], alignment["end"])
+                name, start, end = ((product.name, product.start, product.end) if product
+                                    else (reference.name, 1, len(reference.sequence)))
+                sequences.append({"name": self.rename.get(name, name), "sequence": reference.sequence[start - 1:end],
+                                  "start": start})
+            found[entity_id] = sequences
+        return found
 
 
 class _Matcher:

@@ -98,9 +98,11 @@ class ValidationMixin:
         from tfvp.validate.base import Entry, succeeded
         from tfvp.validate.base import find_structure_files
 
+        from tfvp.database.context import StepContext
+
         directory = self.data_root / entry["path"]
         target = Entry(pdb_id=entry["id"], path=directory, exp_method=entry["method"],
-                       files=find_structure_files(directory))
+                       files=find_structure_files(directory), context=StepContext(self))
         outcomes = []
         for name, redo in needed.items():
             step = steps[name]
@@ -116,6 +118,19 @@ class ValidationMixin:
         if outcomes and target.model_path is not None and "readme" in steps:
             steps["readme"].write(self, entry)
         return outcomes
+
+    def _finish_steps(self, steps: dict, classes: dict[str, type]) -> None:
+        """Call each step's ``finish`` once, after the last entry of a run."""
+        import logging
+
+        from tfvp.database.context import StepContext
+
+        context = StepContext(self)
+        for name in classes:
+            try:
+                steps[name].finish(context)
+            except Exception:  # noqa: BLE001 - the entries' results are stored already
+                logging.getLogger(__name__).exception("Finishing %s failed", name)
 
     def _record_validation(self, entry: dict, outcomes: list[tuple], classes: dict[str, type]) -> None:
         for name, status, result in outcomes:

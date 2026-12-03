@@ -15,6 +15,8 @@ the entry folder:
     molprobity    validation/molprobity/molprobity.out                  all
     charts        validation/molprobity/{id}_rama.pdf, _multichart.pdf  all
     checkmymetal  validation/checkmymetal/                              metals
+    sequence      validation/sequence_alignment.txt                     all (mmCIF)
+    rmsd          validation/rmsd.csv; heatmap.png in the compared folder  all (mmCIF)
 
 Every step also records its findings in ``validation/validation_summary.json``,
 from which the entry's ``README.md`` is written. ``tfvp.Database.update`` runs
@@ -33,6 +35,8 @@ from tfvp.validate.phenix_replication.clashscore import ClashscoreStep
 from tfvp.validate.phenix_replication.molprobity import MolprobityStep
 from tfvp.validate.phenix_replication.reduce import ReduceStep
 from tfvp.validate.phenix_replication.xtriage import XtriageStep
+from tfvp.validate.rmsd import RmsdStep
+from tfvp.validate.sequence import SequenceStep
 
 #: ``{name: ValidationStep class}`` in run order (charts reuse MolProbity's result).
 STEPS = {
@@ -47,6 +51,8 @@ STEPS = {
     "molprobity": MolprobityStep,
     "charts": ChartsStep,
     "checkmymetal": CheckMyMetalStep,
+    "sequence": SequenceStep,
+    "rmsd": RmsdStep,
 }
 #: Steps that run in Docker: ``{name: (image, platform, extra docker run arguments)}``.
 CONTAINERS = {
