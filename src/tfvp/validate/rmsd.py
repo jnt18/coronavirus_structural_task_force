@@ -151,6 +151,7 @@ class RmsdStep(ValidationStep):
                     continue
                 mine = [row for row in pairs if entry["id"] in (row["entry_1"], row["entry_2"])]
                 summary = summarize_pairs(entry["id"], mine)
+                context.update_result(entry["id"], self.name, summary)
                 context.set_metrics(entry["id"], self.name, {name: spec.value(name, summary)
                                                              for name, spec in self.metrics.items()})
                 directory = context.data_root / entry["path"] / "validation"
@@ -168,11 +169,8 @@ class RmsdStep(ValidationStep):
         """An entry's chains to compare, loaded once per run (``None`` if its model is not on disk)."""
         key = (entry_id, version)
         if key not in self._models:  # a model that is missing now may be downloaded later in the run
-            if path is None:
-                from tfvp.validate.base import find_structure_files
-
-                record = context.entry(entry_id)
-                path = find_structure_files(context.data_root / record["path"])["cif"] if record else None
+            if path is None:  # another entry: only its model of this revision counts
+                path = context.model_file(entry_id, version)
             if path is None:
                 return None
             self._models[key] = load_chains(path, entry_id, context.entities(entry_id), self.match)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Mapping, Sequence
 from contextlib import ExitStack
 
@@ -104,6 +105,11 @@ class ValidationMixin:
         target = Entry(pdb_id=entry["id"], path=directory, exp_method=entry["method"],
                        files=find_structure_files(directory), context=StepContext(self))
         outcomes = []
+        # Results of an earlier revision must not survive a failure of the rerun
+        # (Entry.record never replaces a success with a failure).
+        records = self.store.validations(entry["id"])
+        target.forget([name for name in needed
+                       if name in records and records[name]["entry_version"] != entry["version"]])
         for name, redo in needed.items():
             step = steps[name]
             if target.model_path is None:
@@ -116,7 +122,10 @@ class ValidationMixin:
                 status = record.get("status", "done")
             outcomes.append((name, status, record.get("data") if succeeded(status) else None))
         if outcomes and target.model_path is not None and "readme" in steps:
-            steps["readme"].write(self, entry)
+            try:
+                steps["readme"].write(self, entry)
+            except Exception:  # noqa: BLE001 - the results must still be recorded
+                logging.getLogger(__name__).exception("Writing the README of %s failed", entry["id"])
         return outcomes
 
     def _finish_steps(self, steps: dict, classes: dict[str, type]) -> None:
@@ -171,7 +180,8 @@ class ValidationMixin:
                 cls = STEPS.get(name)
                 current = (record.get("updated") or "")[:10] >= revised
                 result = record.get("data") if succeeded(record["status"]) else None
-                self.store.set_validation(entry["id"], name, step_version=cls.version if cls else 1,
+                # The version that made the result (older summaries lack it: 1, so they are redone).
+                self.store.set_validation(entry["id"], name, step_version=record.get("version") or 1,
                                           entry_version=entry["version"] if current else None,
                                           status=record["status"], result=result)
                 if cls is not None:

@@ -29,6 +29,9 @@ RCSB_FILES = "https://files.rcsb.org/download"
 EMDB_FILES = "https://ftp.ebi.ac.uk/pub/databases/emdb/structures"
 FILE_TYPES = ("cif", "pdb", "mtz", "em_map")
 EM_METHOD = "ELECTRON MICROSCOPY"
+# Methods whose deposited data are structure factors (as in tfvp.validate.base).
+DIFFRACTION_METHODS = ("X-RAY DIFFRACTION", "NEUTRON DIFFRACTION", "ELECTRON CRYSTALLOGRAPHY", "FIBER DIFFRACTION",
+                       "POWDER DIFFRACTION")
 
 
 @dataclass(frozen=True)
@@ -70,7 +73,8 @@ def plan_files(entry: dict, types: list[str]) -> list[FileSpec]:
     for kind in ("cif", "pdb"):
         if kind in types:
             specs.append(FileSpec(f"{pdb_id}.{kind}", kind, f"{RCSB_FILES}/{pdb_id}.{kind}.gz", group=kind))
-    if "mtz" in types and "DIFFRACTION" in method and entry.get("has_experimental_data") != 0:
+    diffraction = any(m in method for m in DIFFRACTION_METHODS)  # incl. MicroED (electron crystallography)
+    if "mtz" in types and diffraction and entry.get("has_experimental_data") != 0:
         specs.append(FileSpec(f"{pdb_id}-sf.cif", "sf_cif", f"{RCSB_FILES}/{pdb_id}-sf.cif.gz", group="mtz"))
         specs.append(FileSpec(f"{pdb_id}.mtz", "mtz", None, group="mtz"))
     if "em_map" in types and EM_METHOD in method:
@@ -85,6 +89,9 @@ def plan_files(entry: dict, types: list[str]) -> list[FileSpec]:
 
 class NotAvailable(Exception):
     """The server has no such file (HTTP 404)."""
+
+
+RETRY_WAITS = (5.0, 20.0)  # seconds before the second and third attempt
 
 
 class Downloader:
@@ -126,7 +133,29 @@ class Downloader:
 
         Raises:
             NotAvailable: On HTTP 404.
+
+        Connection failures, timeouts, server errors (5xx) and truncated
+        downloads are retried twice, after 5 and 20 seconds (EMDB's FTP host
+        refuses connections now and then).
         """
+        import aiohttp
+
+        for wait in RETRY_WAITS + (None,):
+            try:
+                return await self._get_once(url, dest, gunzip)
+            except NotAvailable:
+                raise
+            except (aiohttp.ClientConnectionError, aiohttp.ClientPayloadError, asyncio.TimeoutError, OSError) as exc:
+                if wait is None:
+                    raise
+                logger.info("Retrying %s in %s s (%s)", url, wait, exc)
+            except aiohttp.ClientResponseError as exc:
+                if wait is None or exc.status < 500:
+                    raise
+                logger.info("Retrying %s in %s s (HTTP %s)", url, wait, exc.status)
+            await asyncio.sleep(wait)
+
+    async def _get_once(self, url: str, dest: Path, gunzip: bool) -> int:
         partial = dest.with_name(dest.name + ".part")
         decompressor = zlib.decompressobj(wbits=31) if gunzip else None
         size = 0
@@ -170,10 +199,33 @@ def sf_cif_to_mtz(cif_path: Path, mtz_path: Path) -> int:
     blocks = gemmi.as_refln_blocks(gemmi.cif.read(str(cif_path)))
     if not blocks:
         raise RuntimeError(f"No reflection data in {cif_path.name}")
+    _free_set_from_status(blocks[0].block)
     partial = mtz_path.with_name(mtz_path.name + ".part")
     gemmi.CifToMtz().convert_block_to_mtz(blocks[0]).write_to_file(str(partial))
     partial.replace(mtz_path)
     return mtz_path.stat().st_size
+
+
+def _free_set_from_status(block) -> None:
+    """Make the MTZ's free set the one wwPDB annotates (``_refln.status`` 'f').
+
+    gemmi prefers ``_refln.pdbx_r_free_flag``, whose free value is not always
+    0 (6yb7: 1, but cctbx then takes 0, a slice of the work set), and from
+    the status it maps only 'o' and 'f', leaving reflections marked 'h', '<',
+    'x', ... without a flag; cctbx then drops all flags and reports R-work as
+    R-free (2duc). As cctbx's own mmCIF reader and wwPDB do, every reflection
+    that is not 'f' becomes a work reflection. Files without any 'f' (free
+    set only in ``pdbx_r_free_flag``) are left as they are.
+    """
+    status = block.find_values("_refln.status")
+    if not status or "f" not in list(status):
+        return
+    flags = block.find_values("_refln.pdbx_r_free_flag")
+    if flags:
+        flags.tag = "_refln.pdbx_r_free_flag_deposited"  # gemmi then takes the flags from the status
+    for i, value in enumerate(status):
+        if value != "f":
+            status[i] = "o"
 
 
 async def fetch_group(downloader, directory: Path, specs: list[FileSpec]) -> list[dict]:

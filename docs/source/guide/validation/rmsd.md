@@ -29,7 +29,9 @@ pairs, although it meant the best.)
 - `validation/rmsd.csv` lists the entry's comparisons, closest first.
 - After each run, `heatmap.png` (matplotlib [5]) is redrawn in
   every folder compared in; the metrics of the folder's other entries are
-  updated (their README keeps the values from when they were validated).
+  updated, also in their stored results and `validation_summary.json`, so their next README shows them.
+- A partner is only compared with its model for its current revision; a
+  model left on disk from an earlier revision is not used.
 
 | Metric | Meaning | Better |
 |---|---|---|

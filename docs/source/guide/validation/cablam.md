@@ -23,6 +23,8 @@ Runs cctbx's `mmtbx.validation.cablam` and writes the same report as
 `phenix.cablam`; for 5rvt it is byte-identical to the task force's
 `cablam.out`.
 
+CaBLAM is the one geometry check that also runs on Cα-only models.
+
 | Metric | Meaning | Better |
 |---|---|---|
 | `outliers_percent` | CaBLAM outliers: conformation in ≤ 1 % of reference structures (%) | lower |

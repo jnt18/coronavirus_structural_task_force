@@ -12,7 +12,7 @@ to extend `tfvp`.
 ## 1. Install
 
 ```bash
-pip install "tfvp[validate] @ git+https://github.com/jnt18/task-force-validation-pipeliner"
+pip install "tfvp[validate] @ https://github.com/jnt18/task-force-validation-pipeliner/archive/refs/heads/master.zip"
 ```
 
 Without `[validate]` you get searching, downloading and the database, and

@@ -27,11 +27,11 @@ reports the numbers worth comparing as metrics (`db.metrics()`, see
 
 | Step | What it checks | Applies to | Needs |
 |---|---|---|---|
-| [`pdb_redo`](pdb_redo.md) | Re-refinement and WHAT_CHECK by PDB-REDO | X-ray | network |
-| [`auspex`](auspex.md) | Ice rings and other pathologies of the diffraction data | X-ray | `validate`, Docker image |
+| [`pdb_redo`](pdb_redo.md) | Re-refinement and WHAT_CHECK by PDB-REDO; R values before and after | diffraction (X-ray, neutron, MicroED) | network |
+| [`auspex`](auspex.md) | Ice rings and other pathologies of the diffraction data | diffraction | `validate`, Docker image |
 | [`haruspex`](haruspex.md) | Secondary structure recognisable in the map | cryo-EM | Docker image |
 | [`em_map_fit`](em_map_fit.md) | Model-map fit: FSC, CCC, MI, SMOC | cryo-EM | `validate` |
-| [`xtriage`](xtriage.md) | Data quality: completeness, strength, twinning | X-ray | `validate` |
+| [`xtriage`](xtriage.md) | Data quality: completeness, strength, twinning | diffraction | `validate` |
 | [`cablam`](cablam.md) | Backbone conformation at low resolution | all | `validate`, `chem_data` |
 | [`clashscore`](clashscore.md) | Steric overlaps of all atoms | all | `validate`, `chem_data` |
 | [`reduce`](reduce.md) | Model with hydrogens | all | `validate`, `chem_data` |
@@ -50,7 +50,7 @@ them, listing those that have not run.
 
 ## What the steps need
 
-- **`validate`**: the pip extra, `pip install "tfvp[validate] @ git+…"`
+- **`validate`**: the pip extra, `pip install "tfvp[validate] @ …"` (see [Installation](../installation.md))
   (cctbx, servalcat, BioTEMPy and their numeric libraries).
 - **`chem_data`**: cctbx's reference data (restraint libraries,
   Ramachandran, rotamer and CaBLAM tables), 1.1 GB to download and 4.6 GB on

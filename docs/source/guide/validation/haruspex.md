@@ -26,13 +26,19 @@ ChimeraX thresholds, which were not recorded.
 Options: `timeout` (seconds, default 3600), `extra_args`, `render` (default
 `True`).
 
+Haruspex rescales a map to its working voxel size and back; rounding could
+leave its prediction a voxel larger than the map (12sn: 385 vs 384 voxels per
+axis), and Haruspex then failed. `tfvp`'s shim makes the scaling back land
+on the map's shape exactly. Images built before this change need rebuilding:
+`tfvp.build_containers(haruspex="cpu")`.
+
 ## Software and licence
 
 Haruspex (<https://github.com/thorn-lab/haruspex>) is MIT-licensed,
 including its trained network. `tfvp` builds the image on your machine from
 that repository. Haruspex was written for TensorFlow 1; `tfvp` adds a small
 shim (`haruspex_compat.py`, part of `tfvp`) that runs the unchanged code on
-TensorFlow 2.8.
+TensorFlow 2.8 and fixes the rescaling described above.
 
 ## References
 

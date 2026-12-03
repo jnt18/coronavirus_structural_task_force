@@ -28,6 +28,8 @@ logger = logging.getLogger(__name__)
 
 SUMMARY_NAME = "validation_summary.json"
 EM_METHOD = "ELECTRON MICROSCOPY"
+# Methods whose deposited data are structure factors (reflections).
+from tfvp.fetch import DIFFRACTION_METHODS  # noqa: E402
 # Status prefixes that mean a step produced no usable results.
 UNSUCCESSFUL = ("error", "no_input", "not_applicable")
 
@@ -61,10 +63,10 @@ class Metric:
         """
         if not result:
             return None
-        value = self.extract(result) if self.extract else result.get(name)
         try:
+            value = self.extract(result) if self.extract else result.get(name)
             return None if value is None or isinstance(value, bool) else float(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, KeyError, IndexError, AttributeError):  # a result without the number
             return None
 
 
@@ -159,9 +161,26 @@ class Entry:
         self.model_path = self.files.get("pdb") or self.files.get("cif")
 
     @property
+    def methods(self) -> set[str]:
+        """The entry's experimental methods, upper case (RCSB joins several with ``"; "``)."""
+        if not isinstance(self.exp_method, str):
+            return set()
+        return {m.strip().upper() for m in self.exp_method.replace(",", ";").split(";") if m.strip()}
+
+    @property
     def is_em(self) -> bool:
-        """Whether the entry is a cryo-EM structure."""
-        return isinstance(self.exp_method, str) and self.exp_method.strip().upper() == EM_METHOD
+        """Whether the entry is a cryo-EM structure (alone or with other methods)."""
+        return EM_METHOD in self.methods
+
+    @property
+    def is_xray(self) -> bool:
+        """Whether X-ray diffraction is one of the entry's methods (also joint X-ray/neutron entries)."""
+        return "X-RAY DIFFRACTION" in self.methods
+
+    @property
+    def is_diffraction(self) -> bool:
+        """Whether the entry has diffraction data: X-ray, neutron, electron crystallography (MicroED), fibre."""
+        return bool(self.methods & set(DIFFRACTION_METHODS))
 
     def rel(self, path) -> str:
         """Express a path relative to the entry folder, as stored in summaries.
@@ -203,24 +222,66 @@ class Entry:
         record = self.load_summary().get(step_name)
         return bool(record) and succeeded(record.get("status", ""))
 
-    def record(self, step_name: str, status: str, data: dict | None = None) -> None:
+    def record(self, step_name: str, status: str, data: dict | None = None, version: int | None = None) -> None:
         """Store a step's outcome, never replacing an earlier success with a failure.
 
         Args:
             step_name: ``ValidationStep.name`` of the step.
             status: Status string returned by the step.
             data: JSON-serialisable findings from ``ValidationStep.summarize``.
+            version: The step's ``version``, so ``reindex`` knows which version made it.
         """
         store = self.load_summary()
         previous = store.get(step_name)
         if not succeeded(status) and previous and succeeded(previous.get("status", "")):
             return
-        store[step_name] = {"status": status, "data": data or {},
+        store[step_name] = {"status": status, "data": data or {}, "version": version,
                             "updated": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        self._write_summary(store)
+
+    def forget(self, step_names) -> None:
+        """Drop steps' records, e.g. results of an earlier revision of the entry.
+
+        Args:
+            step_names: ``ValidationStep.name`` of each step to forget.
+        """
+        store = self.load_summary()
+        if any(name in store for name in step_names):
+            self._write_summary({k: v for k, v in store.items() if k not in step_names})
+
+    def _write_summary(self, store: dict) -> None:
         self.validation_dir.mkdir(parents=True, exist_ok=True)
         temporary = self.summary_path.with_suffix(".json.tmp")
         temporary.write_text(json.dumps(store, indent=2, sort_keys=True), encoding="utf-8")
         temporary.replace(self.summary_path)
+
+
+def reduced_model(model_path) -> bool:
+    """Whether a model has only one atom per polymer residue (Cα- or P-only models).
+
+    All-atom checks (hydrogens, clashes, rotamers, Ramachandran) mean nothing
+    for such models; CaBLAM is made for them.
+
+    Args:
+        model_path: PDB or mmCIF model.
+
+    Returns:
+        True if every polymer residue has at most one non-hydrogen atom.
+    """
+    import gemmi
+
+    structure = gemmi.read_structure(str(model_path))
+    structure.setup_entities()
+    counts = [sum(1 for atom in residue if not atom.is_hydrogen())
+              for chain in structure[0] for residue in chain.get_polymer()]
+    return bool(counts) and max(counts) <= 1
+
+
+def _all_atom_input(entry) -> str | None:
+    """``check_input`` of the all-atom geometry steps: not for Cα-only models."""
+    if entry.model_path is not None and reduced_model(entry.model_path):
+        return "not_applicable: the model has only Cα or P atoms (CaBLAM still applies)"
+    return None
 
 
 def find_structure_files(path_in_repo) -> dict[str, Path | None]:
@@ -298,7 +359,11 @@ class ValidationStep:
             A status string: ``done ...``, ``skipped``, ``no_input: ...``,
             ``not_applicable: ...`` or ``error: ...``. Never raises.
         """
-        reason = self.check_input(entry)
+        try:
+            reason = self.check_input(entry)
+        except Exception as exc:  # noqa: BLE001 - e.g. a model gemmi cannot read; run() never raises
+            logger.exception("%s could not check the input of %s", self.name, entry.pdb_id)
+            reason = f"error: {exc}"
         if reason:
             self._record(entry, reason)
             return reason
@@ -324,7 +389,7 @@ class ValidationStep:
 
     def _record(self, entry: Entry, status: str, data: dict | None = None) -> None:
         if self.record_result:
-            entry.record(self.name, status, data)
+            entry.record(self.name, status, data, version=self.version)
 
     def check_input(self, entry: Entry) -> str | None:
         """Decide whether the step applies to the entry.

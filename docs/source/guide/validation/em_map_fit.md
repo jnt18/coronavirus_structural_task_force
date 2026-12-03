@@ -43,6 +43,12 @@ above the background peak, CCP-EM's default. The resolution comes from the
 model, then the EMDB header. `tool_output/` holds the raw program outputs,
 including `smoc_per_residue.tsv`.
 
+Each residue's position for the SMOC Z-scores is chosen as CCP-EM does:
+CA for amino acids, P/C3'/C1' for nucleotides, the centre for anything
+else, so RNA and ligands are scored too. Maps that store their offset in the
+MRC ORIGIN field (rather than NSTART) are handled: servalcat ignores ORIGIN,
+so it gets a copy of the model shifted to match.
+
 | Metric | Meaning | Better |
 |---|---|---|
 | `resolution` | Resolution used (Å) | lower |

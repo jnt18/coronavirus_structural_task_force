@@ -1,6 +1,6 @@
 # `pdb_redo`: PDB-REDO re-refinement
 
-**Applies to:** X-ray entries · **Needs:** network · **Output:** `validation/pdb-redo/`
+**Applies to:** entries with diffraction data (X-ray, neutron, MicroED) · **Needs:** network · **Output:** `validation/pdb-redo/`
 
 ## What it checks
 
@@ -24,9 +24,24 @@ geometry and packing [3, 4, 6].
 Downloads the entry's archive from the PDB-REDO databank
 (<https://pdb-redo.eu>) and unpacks it into `validation/pdb-redo/`, leaving
 out what the task force's `pdbredo_cleanup.py` deleted: Coot scripts, DSSP
-files, compressed copies, HTML and duplicates [7, 8]. Entries
-without a PDB-REDO entry (all non-X-ray entries, and X-ray entries PDB-REDO
-could not process) get `no_input`.
+files, compressed copies, HTML and duplicates [7, 8]. PDB-REDO also
+re-refines neutron and electron-crystallography (MicroED) entries, so the
+step runs on every entry with diffraction data. Entries PDB-REDO has not
+processed get `no_input` with PDB-REDO's reason, e.g. "not in the PDB-REDO
+databank (No reflection data available)".
+
+The R values before and after re-refinement, from the archive's
+`data.json`, become metrics and a table in the README, as the task force's
+`redo_improvement.py` compared them [7]:
+
+| Metric | Meaning | Better |
+|---|---|---|
+| `r_free_deposited` | R-free in the deposited header (`RFREE`) | lower |
+| `r_free_recalculated` | R-free of the deposited model recalculated by PDB-REDO (`RFCAL`) | lower |
+| `r_free_final` | R-free after re-refinement (`RFFIN`) | lower |
+| `r_work_final` | R-work after re-refinement (`RFIN`) | lower |
+
+The summary also keeps the deposited and recalculated R-work.
 
 The databank keeps only the latest PDB-REDO run of an entry, so results can
 differ from the task force's: for 5rvt the original files came from

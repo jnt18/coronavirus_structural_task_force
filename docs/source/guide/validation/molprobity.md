@@ -50,6 +50,19 @@ Ramachandran, rotamer and Cβ results are identical to the task force's;
 the MolProbity score is within 0.06 (see [Comparison with
 Phenix](xray_geometry.md)).
 
+Models without protein (DNA or RNA only) report no Ramachandran, rotamer,
+Cβ or MolProbity score values, rather than cctbx's 0 % favoured and a score
+computed from it; Cα-only models are not applicable.
+
+**The free set.** R-free is computed on the reflections wwPDB marks as
+free (`_refln.status` `f`), as cctbx's own reader and wwPDB do; every other
+reflection is a work reflection. gemmi's default conversion took the flags
+from `pdbx_r_free_flag`, whose free value is not always 0 (6yb7), and left
+reflections marked `h`, `<` or `x` without a flag, after which cctbx dropped
+the free set and reported R-work as R-free (2duc: 0.190 for both, now
+0.189/0.215; PDB-REDO recalculates 0.189/0.214). Data without any free set
+report no R-free.
+
 ## Software and licence
 
 MolProbity's validations are part of cctbx (BSD-style licence)

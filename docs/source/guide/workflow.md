@@ -103,8 +103,15 @@ db.update(search=False, validate=True, steps=["xtriage", "molprobity", "cablam",
   revised since, the step's `version` went up, it had no input (or did not
   apply) and a file was downloaded since, or `force=True` (`retry_failed=True`
   for steps that failed).
+  Files of a newly added type are validated in the same run: steps that
+  lacked input run once the files arrive, also with `keep_files=False`
+  (the deleted inputs are fetched again for them).
+- **A revised entry** loses its older revision's results before its steps
+  run again, so a step that now fails or lacks input does not leave the old
+  revision's numbers in its README.
 - **Superseded entries** are kept and marked (`superseded_by`), with their
   results; they are not downloaded or validated again.
 - **A failed step** is not run again on its own: fix the cause, then run
-  with `retry_failed=True`. The error is in `db.sql("SELECT * FROM
+  with `retry_failed=True`. A step never stops the run: an unreadable model
+  or a failing README is recorded for that entry and the run goes on. The error is in `db.sql("SELECT * FROM
   validation")` and the entry's `validation/validation_summary.json`.

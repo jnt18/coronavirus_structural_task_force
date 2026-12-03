@@ -55,7 +55,7 @@ class SequenceStep(ValidationStep):
     """
 
     name = "sequence"
-    version = 2  # 2: glycosylated asparagines
+    version = 3  # 2: glycosylated asparagines; 3: tags at construct ends are not mutations
     metrics = {
         "identity": Metric("Lowest sequence identity of an entity to its reference", better="higher", unit="%"),
         "mutations": Metric("Residues that differ from the reference sequences"),
@@ -165,11 +165,21 @@ def glycosylated(structure) -> dict[str, set[int]]:
 
 
 def _one_letter(residues) -> str:
+    """One-letter sequence of an entity's residue names.
+
+    Modified residues count as their parent (selenomethionine MSE as M,
+    phosphoserine SEP as S: gemmi gives them lower-case codes); with
+    microheterogeneity (``"ALA,GLY"``) the first residue counts; anything
+    else unknown is ``X``.
+    """
     import gemmi
 
-    letters = (gemmi.find_tabulated_residue(name) for name in residues)
-    return "".join(r.one_letter_code.upper() if r is not None and r.one_letter_code.isupper() else "X"
-                   for r in letters)
+    letters = []
+    for name in residues:
+        residue = gemmi.find_tabulated_residue(name.split(",")[0])
+        code = residue.one_letter_code if residue is not None else " "
+        letters.append(code.upper() if code.isalpha() else "X")
+    return "".join(letters)
 
 
 def _aligner():
@@ -193,6 +203,9 @@ def align_reference(sequence: str, candidates: list[dict]) -> dict:
         the reference's numbering (unknown residues are not counted), the
         alignment as text, and ``{position in sequence: position in
         reference}`` (both 1-based, reference numbering) for aligned residues.
+        Only the part between the first and last run of ``ANCHOR``
+        identical residues counts (see ``_anchored``); differences outside
+        it, usually expression tags, are ``terminal_differences``.
     """
     aligner = _aligner()
     best = None
@@ -206,30 +219,69 @@ def align_reference(sequence: str, candidates: list[dict]) -> dict:
     if best is None:
         return {}
     alignment, candidate, reference = best
-    aligned = identical = 0
-    mutations, mapping = [], {}
+    # Aligned columns: (position in sequence, position in reference, reference letter, sequence letter).
+    columns = []
     for (r_start, r_end), (s_start, _) in zip(*alignment.aligned):
         r_start, r_end, s_start = int(r_start), int(r_end), int(s_start)
         for offset in range(r_end - r_start):
-            ours, theirs = reference[r_start + offset], sequence[s_start + offset]
-            mapping[s_start + offset + 1] = candidate["start"] + r_start + offset
-            aligned += 1
-            if ours == theirs:
-                identical += 1
-            elif "X" not in (ours, theirs):
-                mutations.append(f"{ours}{candidate['start'] + r_start + offset}{theirs}")
-    blocks = alignment.aligned[0]
+            columns.append((s_start + offset + 1, candidate["start"] + r_start + offset,
+                            reference[r_start + offset], sequence[s_start + offset]))
+    first, last = _anchored(columns)
+    core = columns[first:last + 1]
+    terminal = [c for c in columns[:first] + columns[last + 1:] if c[2] != c[3] and "X" not in (c[2], c[3])]
+    identical = sum(c[2] == c[3] for c in core)
     return {
         "reference": candidate["name"],
         "reference_id": candidate.get("id"),
-        "reference_start": candidate["start"] + int(blocks[0][0]) if len(blocks) else None,
-        "reference_end": candidate["start"] + int(blocks[-1][1]) - 1 if len(blocks) else None,
-        "identity": round(100 * identical / aligned, 2) if aligned else None,
-        "aligned": aligned,
-        "mutations": mutations,
+        "reference_start": core[0][1] if core else None,
+        "reference_end": core[-1][1] if core else None,
+        "identity": round(100 * identical / len(core), 2) if core else None,
+        "aligned": len(core),
+        "mutations": [f"{ours}{position}{theirs}" for _, position, ours, theirs in core
+                      if ours != theirs and "X" not in (ours, theirs)],
+        "terminal_differences": [f"{ours}{position}{theirs}" for _, position, ours, theirs in terminal],
         "alignment": format(alignment),
-        "mapping": mapping,
+        "mapping": {seq_position: ref_position for seq_position, ref_position, _, _ in core},
     }
+
+
+ANCHOR = 5  # identical residues in a row that mark where the construct starts and ends matching the reference
+
+
+def _anchored(columns: list[tuple]) -> tuple[int, int]:
+    """First and last aligned column of the part that really matches the reference.
+
+    With free end gaps, tags and linkers at a construct's ends (``GSHM``,
+    His tags) are aligned with whatever reference residues lie next to the
+    construct and would show up as mutations. The matching part starts at
+    the first run of ``ANCHOR`` identical residues and ends at the last,
+    extended outwards over isolated differences (a real mutation near an
+    end) but not over a stretch of them (a tag); differences outside it are
+    reported apart, as terminal differences.
+    Sequences without such a run (very short or very different ones) keep
+    all columns.
+    """
+    same = [c[2] == c[3] for c in columns]
+
+    def adjacent(i, j):  # consecutive in both sequences: no gap between the two columns
+        return columns[j][0] - columns[i][0] == 1 and columns[j][1] - columns[i][1] == 1
+
+    runs = [i for i in range(len(same) - ANCHOR + 1)
+            if all(same[i:i + ANCHOR]) and all(adjacent(j, j + 1) for j in range(i, i + ANCHOR - 1))]
+    if not runs:
+        return 0, len(columns) - 1
+    first, last = runs[0], runs[-1] + ANCHOR - 1
+    # Extend outwards over isolated differences: a column stays in while the
+    # window of ANCHOR columns starting (or ending) at it is mostly identical.
+    # A difference is only taken in if the residue beyond it matches again (or
+    # it is the very end): the edge of a tag is followed by more differences.
+    while (first > 0 and adjacent(first - 1, first) and sum(same[first - 1:first - 1 + ANCHOR]) >= ANCHOR - 1
+           and (same[first - 1] or first < 2 or same[first - 2])):
+        first -= 1
+    while (last < len(same) - 1 and adjacent(last, last + 1) and sum(same[last + 2 - ANCHOR:last + 2]) >= ANCHOR - 1
+           and (same[last + 1] or last > len(same) - 3 or same[last + 2])):
+        last += 1
+    return first, last
 
 
 def ranges(numbers: list[int]) -> str:
@@ -270,6 +322,8 @@ def render_report(pdb_id: str, entities: list[dict]) -> str:
                       f"(residues {entity['reference_start']}-{entity['reference_end']})",
                       f"Identity: {entity['identity']} % of {entity['aligned']} aligned residues",
                       "Mutations (reference numbering): " + (", ".join(entity["mutations"]) or "none"),
+                      "Terminal differences, outside the matching part (usually tags): "
+                      + (", ".join(entity.get("terminal_differences", [])) or "none"),
                       entity["alignment"].rstrip(), ""]
         else:
             lines += [f">Entity {entity['entity']} (chains {chains}): no reference sequence", entity["deposited"], ""]

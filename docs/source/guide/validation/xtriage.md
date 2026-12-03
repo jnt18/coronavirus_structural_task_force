@@ -1,6 +1,6 @@
 # `xtriage`: X-ray data analysis
 
-**Applies to:** X-ray entries with deposited structure factors · **Needs:**
+**Applies to:** entries with deposited structure factors (X-ray, neutron, MicroED) · **Needs:**
 the `validate` extra · **Output:** `validation/Xtriage_output.log`
 
 ## What it checks
@@ -31,6 +31,13 @@ EDMaps service (amplitudes only; the service no longer exists), so it never
 saw intensities. On the same MTZ the results are identical. Its READMEs
 showed resolution, completeness and I/σ from the mmCIF header; here they
 come from this analysis (see [Comparison with Phenix](xray_geometry.md)).
+
+The deposited data can extend beyond the resolution the model was refined
+to (1uk4: data to 2.21 Å, refined at 2.5 Å; the task force's MTZ files were
+cut at the refinement resolution). `d_min` is what the data contain; the
+summary also keeps the model's refinement resolution (`d_min_refinement`),
+and the README shows it, with the data's extent next to it where they
+differ: "2.50 Å (data to 2.21 Å)".
 
 ## Software and licence
 

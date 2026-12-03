@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from tfvp.validate.base import Entry, chem_data_missing, ValidationStep
+from tfvp.validate.base import Entry, chem_data_missing, ValidationStep, _all_atom_input
 
 Key = Tuple[str, Any, str]  # (chain, resseq, insertion code)
 NA, OK, WARN, OUTLIER = 0, 1, 2, 3  # strip-chart severity levels
@@ -83,7 +83,11 @@ class ChartsStep(ValidationStep):
 
     name = "charts"
 
+    def check_input(self, entry: Entry):
+        return _all_atom_input(entry)
+
     @classmethod
+
     def missing_requirements(cls) -> str | None:
         return chem_data_missing()
 

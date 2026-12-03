@@ -24,6 +24,22 @@ the task force's within 0.1–0.8 (exact for 5rvt); see
 |---|---|---|
 | `clashscore` | Serious overlaps per 1000 atoms | lower |
 
+Ligands that cctbx's restraint library does not know, such as every ligand
+with a five-character code (cctbx 2025.11's `chem_data` predates them), get
+no hydrogens and are left out of the count; the report and the result's
+`unscored_residues` name them. Structures with RNA or DNA work despite a
+cctbx 2025.11 bug in reading Probe2's output for one-letter nucleotide
+names, which `tfvp` works around. Probe2's atom labels are matched against
+the model's own atoms rather than cut at fixed columns, so clashes are
+attributed to the right residues also for chain IDs over two characters and
+residue numbers above 9999.
+Residues whose atom names do not match their library entry (1mag: the
+ethanolamine's atom `C` is `CB` in the library) are left out the same way,
+because Probe2 has no radius for their atoms. Multi-model files (NMR) keep
+Asn/Gln/His unflipped in every model (cctbx 2025.11 applied the held flip
+states to single-model files only). Cα- or P-only models are not applicable:
+without side chains there are no hydrogens to add or contacts to count.
+
 Options: `keep_hydrogens` (keep deposited hydrogens), `do_flips` (allow
 Asn/Gln/His flips), `nuclear` (nuclear instead of electron-cloud hydrogen
 positions), `fast`; all default `False`.

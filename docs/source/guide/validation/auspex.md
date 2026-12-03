@@ -1,6 +1,6 @@
 # `auspex`: diffraction data diagnostics
 
-**Applies to:** X-ray entries with deposited structure factors · **Needs:**
+**Applies to:** entries with deposited structure factors (X-ray, neutron, MicroED) · **Needs:**
 the `validate` extra, the AUSPEX Docker image · **Output:**
 `validation/auspex/amplitudes.jpg`, `intensities.jpg`
 

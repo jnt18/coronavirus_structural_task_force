@@ -9,8 +9,9 @@ open-source programs and settings, run from this package's environment:
   resolution (also stored: all shells, and up to FSC = 0.5).
 * Global fit: ``TEMPy.scores -r RES --contour-level C`` (CCC, MI, overlap).
 * Local fit: ``TEMPy.smoc -r RES --smoc-window 1``; Z-score of each residue
-  against the SMOC of residues whose CA lies within 12 A (itself included,
-  only if more than 2 such residues); outlier if Z < -2.0 (the value the
+  against the SMOC of residues whose representative atom (CA; P/C3'/C1' for
+  nucleotides; else the centre) lies within 12 A (itself included, only if
+  more than 2 such residues); outlier if Z < -2.0 (the value the
   pipeliner code applies; its labels say -1.5).
 * Contour: the author-recommended level from the EMDB header, otherwise
   1.5 x the spread of map values above the background peak.
@@ -78,6 +79,8 @@ class EMMapFitStep(ValidationStep):
     def check_input(self, entry: Entry):
         if not entry.is_em:
             return f"not_applicable: exp_method is {entry.exp_method!r}"
+        if not entry.model_path:
+            return "no_input: no model file found"
         self.map_path = find_map(entry.path)
         return None if self.map_path else "no_input: no .mrc/.map/.ccp4 file found"
 
@@ -132,7 +135,8 @@ class EMMapFitStep(ValidationStep):
         python = sys.executable
         fsc_file = out_dir / "masked_fsc.dat"
         _run(
-            [python, "-m", "servalcat", "fsc", "--model", str(model), "--map", str(map_path),
+            [python, "-m", "servalcat", "fsc", "--model", str(servalcat_model(model, map_path, out_dir)),
+             "--map", str(map_path),
              "--mask_soft_edge", str(SERVALCAT_MASK_SOFT_EDGE), "-o", str(fsc_file)],
             out_dir, timeout, "servalcat fsc",
         )
@@ -225,7 +229,10 @@ class EMMapFitStep(ValidationStep):
         for pattern in patterns:
             match = re.search(pattern, text)
             if match:
-                value = float(match.group(1))
+                try:
+                    value = float(match.group(1))
+                except ValueError:  # mmCIF null "." (e.g. _refine.ls_d_res_high of EM entries)
+                    continue
                 if value > 0:
                     return value
         return None
@@ -306,8 +313,39 @@ def fsc_averages(shells: list[dict], resolution: float | None) -> dict:
     }
 
 
+def servalcat_model(model, map_path, out_dir):
+    """The model to give servalcat, which drops a map's MRC ORIGIN (TEMPy keeps it).
+
+    Maps that store their offset in ORIGIN rather than NSTART would otherwise
+    be misaligned with the model for the FSC only.
+
+    Returns:
+        ``model`` itself, or a copy translated by -ORIGIN so map and model stay aligned.
+    """
+    import gemmi
+    import mrcfile
+
+    with mrcfile.open(str(map_path), permissive=True, header_only=True) as mrc:
+        origin = [float(mrc.header.origin[axis]) for axis in ("x", "y", "z")]
+    if not any(origin):
+        return model
+    structure = gemmi.read_structure(str(model))
+    shift = gemmi.Transform(gemmi.Mat33(), gemmi.Vec3(*(-v for v in origin)))
+    for item in structure:
+        item.transform_pos_and_adp(shift)
+    shifted = Path(out_dir) / "model_for_servalcat.cif"
+    structure.make_mmcif_document().write_file(str(shifted))
+    return shifted
+
+
 def ca_positions(model_path) -> dict[tuple[str, str], tuple[float, float, float]]:
-    """CA coordinates of a model's first model.
+    """One representative position per residue of a model's first model.
+
+    As CCP-EM's ``one_per_residue`` (ccpem_utils): CA for amino acids, the
+    last of P/C3'/C1' (in atom order) for the nucleotides A/T/C/G/U, otherwise
+    the residue's centre, so nucleotides and ligands get SMOC Z-scores too.
+    Of a residue number with insertion codes (27, 27A) the last one counts,
+    as in CCP-EM.
 
     Args:
         model_path: PDB or mmCIF model.
@@ -321,11 +359,18 @@ def ca_positions(model_path) -> dict[tuple[str, str], tuple[float, float, float]
     positions = {}
     for chain in structure[0]:
         for residue in chain:
-            atom = residue.find_atom("CA", "*")
+            if residue.name in ("A", "T", "C", "G", "U"):
+                atom = next((a for a in reversed(residue) if a.name in ("P", "C3'", "C1'")), None)
+            else:
+                atom = residue.find_atom("CA", "*")
             if atom is not None:
-                positions.setdefault(
-                    (chain.name, str(residue.seqid.num)), tuple(atom.pos.tolist())
-                )
+                position = tuple(atom.pos.tolist())
+            elif len(residue):
+                points = [a.pos.tolist() for a in residue]
+                position = tuple(sum(p[i] for p in points) / len(points) for i in range(3))
+            else:
+                continue
+            positions[(chain.name, str(residue.seqid.num))] = position
     return positions
 
 

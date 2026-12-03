@@ -23,7 +23,7 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
-from tfvp.validate.base import Entry, chem_data_missing, Metric, ValidationStep
+from tfvp.validate.base import Entry, chem_data_missing, Metric, ValidationStep, _all_atom_input
 from tfvp.validate.phenix_replication.clashscore import add_hydrogens, run_clashscore
 
 
@@ -31,8 +31,13 @@ class MolprobityStep(ValidationStep):
     """Run aggregate MolProbity validation and save its report."""
 
     name = "molprobity"
+    version = 2  # 2: free set from _refln.status; no protein numbers without protein
+
+    def check_input(self, entry: Entry):
+        return _all_atom_input(entry)
 
     @classmethod
+
     def missing_requirements(cls) -> str | None:
         return chem_data_missing()
     metrics = {
@@ -54,7 +59,20 @@ class MolprobityStep(ValidationStep):
 
     def execute(self, entry: Entry):
         mtz = entry.files.get("mtz")
-        fmodel = build_fmodel(entry.model_path, mtz) if mtz else None
+        sf_cif = entry.path / f"{entry.pdb_id.lower()}-sf.cif"
+        if mtz and sf_cif.is_file():
+            # Converted afresh, so the free set is the one wwPDB annotates even
+            # for MTZs made before tfvp.fetch took it from _refln.status.
+            from tfvp.fetch import sf_cif_to_mtz
+
+            mtz = self.output_dir(entry) / "free_set.mtz"
+            mtz.parent.mkdir(parents=True, exist_ok=True)
+            sf_cif_to_mtz(sf_cif, mtz)
+        try:
+            fmodel = build_fmodel(entry.model_path, mtz) if mtz else None
+        finally:
+            if mtz and Path(mtz).name == "free_set.mtz":
+                Path(mtz).unlink(missing_ok=True)
         result = run_molprobity(entry.model_path, fmodel=fmodel)
         report = io.StringIO()
         result.show(out=report, outliers_only=False, suppress_summary=False)
@@ -67,14 +85,18 @@ class MolprobityStep(ValidationStep):
 
     def summarize(self, entry: Entry, result) -> dict:
         mp, fmodel = result
+        # cctbx reports 0 % favoured (and a score from it) when nothing was
+        # assessed: no protein (DNA/RNA only) or no side chains (CA-only).
+        has_rama = _assessed(mp, "ramalyze")
+        has_rota = _assessed(mp, "rotalyze")
         summary = {
             "report": entry.rel(self.target(entry)),
-            "molprobity_score": _number(mp.molprobity_score),
+            "molprobity_score": _number(mp.molprobity_score) if has_rama else None,
             "clashscore": _number(mp.clashscore),
-            "rama_favored_percent": _number(mp.rama_favored),
-            "rama_outliers_percent": _number(mp.rama_outliers),
-            "rota_outliers_percent": _number(mp.rota_outliers),
-            "cbeta_outliers": _number(mp.cbeta_outliers),
+            "rama_favored_percent": _number(mp.rama_favored) if has_rama else None,
+            "rama_outliers_percent": _number(mp.rama_outliers) if has_rama else None,
+            "rota_outliers_percent": _number(mp.rota_outliers) if has_rota else None,
+            "cbeta_outliers": _number(mp.cbeta_outliers) if has_rama else None,
             "with_experimental_data": fmodel is not None,
         }
         # Only R values computed against the data; r_work()/r_free() would
@@ -83,7 +105,20 @@ class MolprobityStep(ValidationStep):
         if stats is not None:
             summary.update(r_work=_number(lambda: stats.r_work), r_free=_number(lambda: stats.r_free),
                            d_min=_number(lambda: stats.d_min))
+            flags = fmodel.r_free_flags()
+            if flags is None or flags.data().count(True) == 0:  # without a free set cctbx reports R-work as R-free
+                summary["r_free"] = None
         return summary
+
+
+def _assessed(mp, name: str) -> bool:
+    """Whether a MolProbity validation (``ramalyze``, ``rotalyze``) assessed any residue."""
+    validation = getattr(mp, name, None)
+    results = getattr(validation, "results", None) if validation is not None else None
+    try:
+        return bool(results) and len(results) > 0
+    except TypeError:
+        return results is not None
 
 
 def build_fmodel(model_path, mtz_path):
@@ -136,6 +171,10 @@ def run_molprobity(model_path, fmodel=None, keep_hydrogens=False):
     from mmtbx.validation.molprobity import molprobity
 
     model = model_manager(model_input=read_model(file_name=str(model_path)))
+    # Ligands missing from cctbx's restraint library (e.g. five-character
+    # codes, absent from chem_data 2025.11) get no geometry restraints instead
+    # of stopping the whole validation.
+    model.set_stop_for_unknowns(False)
     with _reduce2_and_probe2():
         return molprobity(model=model, fmodel=fmodel, keep_hydrogens=keep_hydrogens,
                                            nuclear=False, save_probe_unformatted_file=None)
@@ -155,6 +194,19 @@ def _reduce2_and_probe2():
         legacy_clashscore.nqh_flips, model_statistics.geometry.clash = saved
 
 
+def _model_from_mmcif(text: str):
+    """A model manager from mmCIF text.
+
+    Passed as a list of lines: iotbx recognises mmCIF by ``data_`` only in a
+    list, and may read one long string as an empty PDB file (21dh: "Empty
+    xray_structure").
+    """
+    from iotbx.pdb import input as read_model
+    from mmtbx.model import manager as model_manager
+
+    return model_manager(model_input=read_model(source_info=None, lines=text.splitlines()))
+
+
 def _probe2_clash(self):
     """Replacement for ``mmtbx.model.statistics.geometry.clash`` (a method)."""
     from iotbx.data_manager import DataManager
@@ -162,9 +214,9 @@ def _probe2_clash(self):
 
     if self.cached_clash is None:
         data_manager = DataManager()
-        data_manager.process_model_str(
-            "molprobity_model.pdb", self.pdb_hierarchy.as_pdb_string(crystal_symmetry=self.model.crystal_symmetry())
-        )
+        # mmCIF, not PDB format: PDB format cannot hold five-character residue names.
+        data_manager.add_model("molprobity_model.cif", _model_from_mmcif(
+            self.pdb_hierarchy.as_mmcif_string(crystal_symmetry=self.model.crystal_symmetry())))
         self.cached_clash = run_clashscore(data_manager, keep_hydrogens=self.use_hydrogens,
                                            nuclear=self.model.is_neutron(), fast=self.fast_clash,
                                            condensed_probe=self.condensed_probe)
@@ -179,7 +231,7 @@ class _Reduce2NqhFlips:
         from mmtbx.validation.clashscore import nqh_flip
 
         data_manager = DataManager()
-        data_manager.process_model_str("molprobity_model.pdb", pdb_hierarchy.as_pdb_string())
+        data_manager.add_model("molprobity_model.cif", _model_from_mmcif(pdb_hierarchy.as_mmcif_string()))
         _, report = add_hydrogens(data_manager.get_model(), do_flips=True, with_report=True)
         self.results = [
             nqh_flip(chain_id=chain, segid=None, resseq=resseq, icode=icode,

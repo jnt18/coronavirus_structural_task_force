@@ -21,6 +21,14 @@ Per polymer entity of the mmCIF model:
   (Biopython [4], BLOSUM62 [5]), so a construct aligns with the
   part of the protein it covers. The report gives the identity and the
   residues that differ, in the reference's numbering (e.g. `N501Y`).
+  Modified residues count as their parent amino acid (selenomethionine as
+  M, phosphoserine as S), so they are not reported as mutations.
+  Expression tags and linkers at a construct's ends (His tags, `GSHM`) are
+  not mutations: with free end gaps they align with whatever reference
+  residues lie next to the construct. Only the part from the first to the
+  last run of five identical residues counts, extended over isolated
+  differences (a real mutation near an end) but not over a stretch of them
+  (a tag). Differences outside it are listed as terminal differences.
 - **Deposited vs modelled.** Per chain, the deposited residues without
   coordinates, as ranges.
 - **Glycans.** Asparagines with an N-linked glycan in the model, in the

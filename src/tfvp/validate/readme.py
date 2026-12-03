@@ -285,7 +285,7 @@ def _data_summary(entry, done) -> str:
             + _table(
                 ["Resolution", "Completeness", "I/sigma"],
                 [
-                    _fmt(xtriage.get("d_min"), "{:.2f} Å"),
+                    _resolution_text(xtriage),
                     _fmt(xtriage.get("completeness"), "{:.1f} %"),
                     _fmt(xtriage.get("i_over_sigma"), "{:.2f}"),
                 ],
@@ -314,6 +314,13 @@ def _data_summary(entry, done) -> str:
                 [_fmt(molprobity.get("r_work"), "{:.4f}"), _fmt(molprobity.get("r_free"), "{:.4f}")],
             )
         )
+    redo = done.get("pdb_redo", {})
+    if redo.get("r_free_final") is not None:
+        rows = ["|   | Deposited | Recalculated | After PDB-REDO |", "|---|---:|---:|---:|"]
+        for label, key in (("R-work", "r_work"), ("R-free", "r_free")):
+            rows.append("| {} | {} |".format(label, " | ".join(
+                _fmt(redo.get(f"{key}_{stage}"), "{:.4f}") for stage in ("deposited", "recalculated", "final"))))
+        blocks.append("**PDB-REDO** (re-refinement; the lower, the better)\n\n" + "\n".join(rows))
     em = done.get("em_map_fit")
     if em and "programs" in em:
         blocks.append(
@@ -366,6 +373,14 @@ def _data_summary(entry, done) -> str:
             )
         )
     return "## Data Summary\n\n" + "\n\n".join(blocks) if blocks else ""
+
+
+def _resolution_text(xtriage) -> str:
+    """The refinement resolution, with the data's extent where the deposited data go further."""
+    data, refined = xtriage.get("d_min"), xtriage.get("d_min_refinement")
+    if refined is None or data is None or abs(refined - data) < 0.01:
+        return _fmt(data if refined is None else refined, "{:.2f} Å")
+    return "{:.2f} Å (data to {:.2f} Å)".format(refined, data)
 
 
 def _haruspex(entry, haruspex) -> str:
@@ -446,7 +461,10 @@ def _not_performed(entry, summary, step_classes) -> str:
             continue
         if status is None:
             # Never attempted: ask the step whether it would apply at all.
-            reason = step_class().check_input(entry)
+            try:
+                reason = step_class().check_input(entry)
+            except Exception:  # noqa: BLE001 - unreadable model, or a custom step needing options
+                reason = None
             if reason and reason.startswith("not_applicable"):
                 continue
             status = reason or "not_run"

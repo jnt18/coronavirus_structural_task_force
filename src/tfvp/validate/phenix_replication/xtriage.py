@@ -25,6 +25,7 @@ class XtriageStep(ValidationStep):
     """Choose the observed data and run the xtriage analysis."""
 
     name = "xtriage"
+    version = 2  # 2: refinement resolution recorded next to the data's extent
     metrics = {
         "d_min": Metric("Resolution", better="lower", unit="Å"),
         "completeness": Metric("Completeness", better="higher", unit="%"),
@@ -36,8 +37,8 @@ class XtriageStep(ValidationStep):
         return cctbx_missing()
 
     def check_input(self, entry: Entry):
-        if entry.is_em:
-            return "not_applicable: xtriage needs X-ray reflection data"
+        if not entry.is_diffraction:
+            return f"not_applicable: xtriage needs diffraction data, method is {entry.exp_method!r}"
         return None if entry.files.get("mtz") else "no_input: no .mtz file found"
 
     def output_dir(self, entry: Entry) -> Path:
@@ -116,4 +117,18 @@ class XtriageStep(ValidationStep):
             "completeness": None if summary.completeness is None else 100.0 * float(summary.completeness),
             "i_over_sigma": float(analyses.data_strength_and_completeness.overall_i_sig_i),
             "space_group": str(summary.space_group),
+            # The deposited data may extend beyond the resolution the model was
+            # refined to (1uk4: data to 2.21 Å, refined at 2.5 Å); the README shows both.
+            "d_min_refinement": _refinement_resolution(entry.model_path),
         }
+
+
+def _refinement_resolution(model_path) -> float | None:
+    """The high-resolution limit of refinement from the model's header, if it has one."""
+    import gemmi
+
+    try:
+        value = gemmi.read_structure(str(model_path)).resolution if model_path else 0
+    except (OSError, RuntimeError, ValueError):
+        return None
+    return float(value) if value and value > 0 else None

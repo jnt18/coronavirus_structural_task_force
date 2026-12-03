@@ -69,8 +69,8 @@ class AuspexStep(ValidationStep):
         self.service = service
 
     def check_input(self, entry: Entry):
-        if entry.is_em:
-            return "not_applicable: AUSPEX needs X-ray reflection data"
+        if not entry.is_diffraction:
+            return f"not_applicable: AUSPEX needs diffraction data, method is {entry.exp_method!r}"
         return None if entry.files.get("mtz") else "no_input: no .mtz file found"
 
     def output_dir(self, entry: Entry) -> Path:

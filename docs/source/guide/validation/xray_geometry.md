@@ -58,7 +58,7 @@ header. None came from the validation run:
 | I/sigma | `_reflns.pdbx_netI_over_sigmaI` | xtriage ⟨I/σ⟩ |
 | R-work, R-free | Header values, repeated by `phenix.molprobity` run without data | Recalculated by MolProbity against the reflection data |
 
-Resolution usually agrees. Completeness and I/σ differ wherever the header
+Resolution usually agrees; where the deposited data extend beyond the refinement resolution (1uk4, 2ahm), the README shows the refinement resolution with the data's extent next to it (see [`xtriage`](xtriage.md)). Completeness and I/σ differ wherever the header
 differs from what xtriage measures; for 5rl4, I/σ is 7.1 in the header and
 8.9 from xtriage. Recalculated R values are usually a little higher than the
 deposited ones when the structure was refined in other software: 5rl4 was

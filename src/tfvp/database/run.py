@@ -128,8 +128,15 @@ class RunMixin:
                 continue
             needed = self._needed_steps(entry, classes, force, retry_failed) if validate else {}
             groups = []
-            if download and (needed or keep_files):
+            if download:  # deleted inputs only come back (refetch_deleted) for an entry that needs a step
                 groups = self._pending_groups(entry, file_types, refetch_deleted=bool(needed))
+                if validate and groups and not needed:
+                    # New files are coming (e.g. a file type was added): steps that lacked input run on
+                    # them in this run, with inputs deleted by keep_files=False fetched again.
+                    needed = {name: True for name, record in self.store.validations(entry["id"]).items()
+                              if name in classes and record["status"].startswith(("no_input", "not_applicable"))}
+                    if needed:
+                        groups = self._pending_groups(entry, file_types, refetch_deleted=True)
             elif needed:
                 self._adopt_files(entry, FILE_TYPES)
             if needed or groups:
@@ -148,11 +155,18 @@ class RunMixin:
                 for result in results:
                     counts["files"][result["status"]] += 1
                 needed = needs[entry["id"]]
+                if validate and not needed and any(r["status"] == "ok" for r in results):
+                    # New files (e.g. a file type added): steps that lacked them run now, not next time.
+                    needed = self._needed_steps(entry, classes, force, retry_failed)
                 if not needed:
+                    if not keep_files:
+                        counts["files_deleted"] += self._delete_transient(entry)
                     continue
                 if not self._files_ready(entry):
                     waiting.append(entry["id"])
                     continue
+                if validator is None:
+                    validator = self._validator(classes, stack, step_options, readme)
                 outcomes = self._validate_entry(validator, entry, needed)
                 self._record_validation(entry, outcomes, classes)
                 counts["validated"] += 1

@@ -47,6 +47,53 @@ class StepContext:
         found = self._db.store.entries([entry_id], include_superseded=True, attributes=self._db._shapes())
         return found[0] if found else None
 
+    def model_file(self, entry_id: str, version: str) -> Path | None:
+        """An entry's mmCIF model, only if it is on disk and was downloaded for ``version``.
+
+        A model left on disk from an earlier revision is not used, so results
+        are never stored against a revision whose coordinates were not read.
+
+        Args:
+            entry_id: Entry ID.
+            version: The revision wanted, e.g. ``"1.1"``.
+
+        Returns:
+            The file, or ``None``.
+        """
+        record = self.entry(entry_id)
+        if record is None or not record["path"]:
+            return None
+        directory = self.data_root / record["path"]
+        for name, row in self._db.store.files(entry_id).items():
+            if (row["kind"] == "cif" and row["status"] == "ok" and row["revision"] == version
+                    and (directory / name).is_file()):
+                return directory / name
+        return None
+
+    def update_result(self, entry_id: str, step: str, changes: Mapping[str, object]) -> None:
+        """Merge values into an entry's stored successful result of a step and its ``validation_summary.json``.
+
+        For steps whose numbers change when other entries are added (``rmsd``).
+
+        Args:
+            entry_id: Entry ID.
+            step: Step name.
+            changes: ``{key: value}`` to set in the result.
+        """
+        from tfvp.validate.base import Entry, succeeded
+
+        record = self.validation(entry_id, step)
+        entry = self.entry(entry_id)
+        if not record or record["result"] is None or not entry or not entry["path"]:
+            return
+        self._db.store.set_validation(entry_id, step, step_version=record["step_version"],
+                                      entry_version=record["entry_version"], status=record["status"],
+                                      result={**record["result"], **changes})
+        target = Entry(entry_id, self.data_root / entry["path"])
+        saved = target.load_summary().get(step)
+        if saved and succeeded(saved.get("status", "")):
+            target.record(step, saved["status"], {**saved.get("data", {}), **changes}, version=saved.get("version"))
+
     def entries_under(self, folder: str) -> list[dict]:
         """Entries (not superseded) whose folder lies inside a folder.
 

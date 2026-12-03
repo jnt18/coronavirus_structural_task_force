@@ -19,6 +19,10 @@ Reduce2's documented no-flip setting, which reproduces the histidine forms
 of the task force's files (5rvt identical; 6ezp: 1 of 3 histidines
 different). No metrics.
 
+Models that do not fit PDB format (chain IDs over two characters,
+five-character residue names, as in many recent mmCIF-only entries) are
+written as `{id}.H.cif`; cctbx would otherwise write an empty `.pdb` file.
+
 ## Software and licence
 
 Reduce2 is part of cctbx (BSD-style licence) [4]; see also

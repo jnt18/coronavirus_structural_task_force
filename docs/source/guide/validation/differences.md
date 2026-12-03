@@ -26,9 +26,13 @@ Known gaps:
 - **Exact clashscores.** Reproducing the 2020–21 clashscores exactly would
   need the old Phenix release; today's legacy `reduce`/`probe` differ from
   it too.
-- **Ligands without restraints.** cctbx cannot add hydrogens to a ligand
-  that is neither in its monomer library nor buildable with rdkit, so
-  clashscore and MolProbity fail on such entries.
+- **Ligands cctbx does not know.** cctbx 2025.11 (the last release on
+  PyPI) has no restraints for ligands missing from its `chem_data`, which
+  includes every ligand with a five-character code (the PDB has issued
+  these since 2025; for example A1C0M in 9z46–9z48). Such ligands get no
+  hydrogens and are left out of the clashscore, which lists them
+  (`unscored_residues`), and they get no geometry restraints in MolProbity.
+  The rest of the structure is validated as usual.
 - **Haruspex image.** The maps are identical to the original ones (6nur);
   the image's contour levels only approximate the original ChimeraX
   thresholds, which were not recorded.
