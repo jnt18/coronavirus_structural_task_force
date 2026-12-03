@@ -3,17 +3,14 @@
 Validate every PDB entry that matches your RCSB searches, and keep the results up to date.
 
 `tfvp` rests entirely on the work of the
-[Coronavirus Structural Task Force](https://github.com/thorn-lab/coronavirus_structural_task_force):
-its curated structures, its validation pipeline and its website. `tfvp`
-turns that pipeline into a Python package.
+[Coronavirus Structural Task Force](https://github.com/thorn-lab/coronavirus_structural_task_force),;`tfvp` turns that validation pipeline into a Python package.
 
 ## What is this?
 
-`tfvp` searches the PDB with your RCSB queries, names and sorts what it
-finds, downloads the files and validates every structure, as the
+`tfvp` searches the PDB with your RCSB queries, downloads the files and validates every structure, as the
 Coronavirus Structural Task Force did for SARS-CoV and SARS-CoV-2
 ([Croll et al. 2021](https://doi.org/10.1038/s41594-021-00593-7)). It works
-for any organism, any folder layout and any set of validation steps:
+for any query, any folder layout and any set of validation steps:
 
 * **Search:** rcsb-api queries, or the JSON from rcsb.org's Advanced Search,
   run in batches for any date range; later runs continue where the last
@@ -89,12 +86,7 @@ The documentation is at
 <https://coronavirus-structural-task-force.readthedocs.io/en/latest/>: a user
 guide (installation, a quickstart, one page per `Database` argument, the
 search-download-validate workflow, the validation steps and the results)
-and a reference (the API, and how `tfvp` works under the hood). To build it
-locally from [`docs/`](docs/source):
-
-```bash
-uv run --group docs sphinx-build -b html docs/source docs/build
-```
+and a reference (the API, and how `tfvp` works under the hood). 
 
 ## Credits and licences
 
@@ -143,7 +135,7 @@ MIT; see [LICENSE](LICENSE).
 
 ## Contributors
 
-This is a collaborative effort. These are the current contributors (in order of joining):<br><br>
+This is a collaborative effort. These are the current and past contributors to the Coronavirus Structural Task Force and the effort to package their validation pipeline (in order of joining):<br><br>
 Universitaet Hamburg, Germany -<br>
 [Andrea Thorn - Group leader](https://thorn-lab.com/team-member/andrea-thorn/)<br>
 Yunyun Gao - Primary researcher in the AUSPEX project <br>
@@ -162,6 +154,9 @@ Diamond Light Source, UK -<br>
 Sam Horrell - Postdoctoral Researcher<br>
 CCP_EM, STFC, UK -<br>
 Agnel Praveen Joseph - Researcher<br>
+Florian Mischke<br>
+Charlotte Kirn<br>
+Jan Thiel
 
 We would also like to thank: Manfred Weiss *(HBZ BESSY, Berlin, Germany)* , James Holton *(ALS/Lawrence Berkeley National Laboratory, Berkeley, USA)*, Gerard Bricogne *(Global Phasing, Cambridge, UK)*, Clemens Vonrhein *(Global Phasing, Freiburg, Germany)*, Robbie P. Joosten *(The Netherlands Cancer Institute, Amsterdam, Netherlands)*, Sameer Velankar *(European Potein Data Bank, Cambridge, UK)*.
 
