@@ -6,7 +6,7 @@ import pytest
 
 from tfvp.validate.base import Entry, ValidationStep
 from tfvp.validate.checkmymetal import metal_elements
-from tfvp.validate.orchestrator import find_structure_files
+from tfvp.validate.base import find_structure_files
 from tfvp.validate.pdb_redo import extract_flat
 from tfvp.validate.phenix_replication.molprobity import _flipped_residues
 

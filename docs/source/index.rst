@@ -8,31 +8,26 @@ Validate every PDB entry that matches your RCSB searches, and keep the results u
 validation pipeline and its website. ``tfvp`` turns that pipeline into a Python package that
 works for any organism, any folder layout and any set of validation steps.
 
+Start with the :doc:`installation` and the :doc:`tutorial`. The :doc:`guide/index` explains each
+argument of ``tfvp.Database``, the search-download-validate workflow, the validation steps and the
+results; the :doc:`api/index` lists every class and function.
+
 .. toctree::
    :caption: Getting started
-   :maxdepth: 2
+   :maxdepth: 1
 
    installation
    tutorial
 
 .. toctree::
-   :caption: Package
+   :caption: User guide
    :maxdepth: 2
 
-   tfvp/index
-   tfvp/database
-   tfvp/attributes
-   tfvp/layout
-   tfvp/presets
-   tfvp/rcsb
-   tfvp/fetch
-   tfvp/store
-   tfvp/settings
-   tfvp/install
-   tfvp/validate/index
+   guide/index
 
 .. toctree::
-   :caption: Background
+   :caption: Reference
    :maxdepth: 1
 
-   design
+   api/index
+   internals

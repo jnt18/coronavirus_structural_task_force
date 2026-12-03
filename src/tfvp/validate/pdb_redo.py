@@ -24,7 +24,7 @@ from pathlib import Path
 
 from tfvp.validate.base import Entry, ValidationStep
 
-logger = logging.getLogger("xtal_validation.pdb_redo")
+logger = logging.getLogger(__name__)
 PDB_REDO_URL = "https://pdb-redo.eu/db/{entry}/zipped"
 # Files removed by the original pdbredo_cleanup.py (top level of the folder).
 CLEANUP_PATTERNS = ("wc/*", "*.dssp", "*.gz", "*.bz2", "*_final.py", "*_final.scm", "*_final_tot.pdb",

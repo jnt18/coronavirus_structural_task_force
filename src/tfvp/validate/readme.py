@@ -1,8 +1,8 @@
 """Write an entry's README.md from the persisted validation summaries.
 
 All validation figures come from ``validation/validation_summary.json``,
-which each step fills through ``ValidationStep.summarize``; this step never
-parses tool output. The only other sources are the model mmCIF (for the
+which each step fills through ``ValidationStep.summarize``; tool output is
+never parsed here. The only other sources are the model mmCIF (for the
 description), the entry's file layout, and external links, each of which is
 checked before it is written.
 
@@ -23,9 +23,9 @@ from typing import Callable, Mapping
 
 import requests
 
-from tfvp.validate.base import Entry, ValidationStep, succeeded
+from tfvp.validate.base import succeeded
 
-logger = logging.getLogger("xtal_validation.orchestrator.readme")
+logger = logging.getLogger(__name__)
 
 README_NAME = "README.md"
 WATER_IDS = {"HOH", "DOD", "WAT"}
@@ -90,40 +90,6 @@ class LinkChecker:
             if not self._cache[target]:
                 logger.info("Link target missing, not linking: %s", target)
         return self._cache[target]
-
-
-class WriteReadmeStep(ValidationStep):
-    """Render README.md for one entry from all recorded validation results."""
-
-    name = "readme"
-    record_result = False
-
-    def __init__(
-        self,
-        *,
-        skip_existing=True,
-        step_classes: Mapping[str, type[ValidationStep]] | None = None,
-        link_checker: LinkChecker | None = None,
-        **options,
-    ):
-        super().__init__(skip_existing=skip_existing, **options)
-        # Validation steps the README reports on, in display order.
-        self.step_classes = dict(step_classes or {})
-        self.links = link_checker or LinkChecker()
-
-    def target(self, entry: Entry) -> Path:
-        return entry.path / README_NAME
-
-    def is_complete(self, entry: Entry) -> bool:
-        return False  # always rewrite: other steps may have added results
-
-    def execute(self, entry: Entry) -> Path:
-        text = render_readme(entry, entry.load_summary(), self.step_classes, self.links)
-        target = self.target(entry)
-        temporary = target.with_suffix(".md.tmp")
-        temporary.write_text(text, encoding="utf-8")
-        temporary.replace(target)
-        return target
 
 
 # ---------------------------------------------------------------------------

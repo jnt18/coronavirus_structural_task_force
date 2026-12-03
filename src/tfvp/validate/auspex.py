@@ -31,7 +31,7 @@ from pathlib import Path
 from tfvp.validate.base import Entry, Metric, ValidationStep, packages_missing
 from tfvp.validate.docker_service import image_missing, run_tool
 
-logger = logging.getLogger("xtal_validation.orchestrator.auspex")
+logger = logging.getLogger(__name__)
 AUSPEX_IMAGE = os.environ.get("AUSPEX_IMAGE", "auspex:amd64")
 AUSPEX_PLATFORM = os.environ.get("AUSPEX_PLATFORM", "linux/amd64")
 # AUSPEX --single-figure output -> kept as; "backgrounds" only exists for unmerged data.

@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from tfvp.validate.base import Entry, ValidationStep
-from tfvp.validate.readme import WriteReadmeStep
+from tfvp.validate.readme import render_readme
 
 
 class FakeLinks:
@@ -79,19 +79,14 @@ def test_complete_output_without_summary_is_rerun(tmp_path):
 
 def test_readme_lists_missing_steps_and_keeps_old_results(tmp_path):
     entry = make_entry(tmp_path)
-    readme = WriteReadmeStep(
-        step_classes={"score": Score, "em_only": EmOnly},
-        link_checker=FakeLinks(),
-    )
+    classes, links = {"score": Score, "em_only": EmOnly}, FakeLinks()
 
-    readme.run(entry)
-    text = (entry.path / "README.md").read_text()
+    text = render_readme(entry, entry.load_summary(), classes, links)
     assert "- **score**: not run yet" in text
     assert "em_only" not in text  # not applicable to X-ray entries
 
     Score(value=7).run(entry)
-    readme.run(entry)
-    text = (entry.path / "README.md").read_text()
+    text = render_readme(entry, entry.load_summary(), classes, links)
     assert "## Validation not performed" not in text
     assert "**Protein name**: some protein" in text
 
@@ -99,7 +94,6 @@ def test_readme_lists_missing_steps_and_keeps_old_results(tmp_path):
 def test_unverified_links_are_left_out(tmp_path):
     entry = make_entry(tmp_path)
     links = FakeLinks({"https://data.rcsb.org/rest/v1/core/entry/1abc"})
-    WriteReadmeStep(step_classes={}, link_checker=links).run(entry)
-    text = (entry.path / "README.md").read_text()
+    text = render_readme(entry, entry.load_summary(), {}, links)
     assert "**PDBr**: https://www.rcsb.org/structure/1abc" in text
     assert "PDBe" not in text

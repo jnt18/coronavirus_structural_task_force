@@ -24,7 +24,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
-logger = logging.getLogger("xtal_validation.orchestrator")
+logger = logging.getLogger(__name__)
 
 SUMMARY_NAME = "validation_summary.json"
 EM_METHOD = "ELECTRON MICROSCOPY"
@@ -217,6 +217,28 @@ class Entry:
         temporary = self.summary_path.with_suffix(".json.tmp")
         temporary.write_text(json.dumps(store, indent=2, sort_keys=True), encoding="utf-8")
         temporary.replace(self.summary_path)
+
+
+def find_structure_files(path_in_repo) -> dict[str, Path | None]:
+    """Find an entry's model and reflection files.
+
+    Matching is by extension only (case-insensitive), so different PDB-ID
+    casing conventions work; ``*-sf.cif`` structure-factor files are not taken
+    for models. Density maps are found by ``haruspex.find_map``.
+
+    Args:
+        path_in_repo: Entry folder.
+
+    Returns:
+        ``{"pdb": ..., "cif": ..., "mtz": ...}`` with a Path or ``None`` each.
+    """
+    found = {"pdb": None, "cif": None, "mtz": None}
+    path = Path(path_in_repo)
+    for file in sorted(path.iterdir()) if path.is_dir() else []:
+        kind = file.suffix.lower().lstrip(".")
+        if file.is_file() and kind in found and found[kind] is None and not file.name.lower().endswith("-sf.cif"):
+            found[kind] = file
+    return found
 
 
 class ValidationStep:

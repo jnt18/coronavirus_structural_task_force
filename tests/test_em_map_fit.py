@@ -9,7 +9,6 @@ contour all agreed. These tests pin the logic with small synthetic inputs.
 import pytest
 
 from tfvp.validate import em_map_fit as eb
-from tfvp.validate.orchestrator import _build_steps
 
 FSC_DAT = """\
 # FC from model.cif
@@ -61,9 +60,4 @@ def test_read_tempy_scores(tmp_path):
 
 
 def test_step_options_reach_the_step():
-    steps = _build_steps(
-        ["em_map_fit"], skip_existing=True, step_options={"em_map_fit": {"resolution": 3.5}}
-    )
-    assert steps["em_map_fit"].options["resolution"] == 3.5
-    with pytest.raises(ValueError):
-        _build_steps(["em_map_fit"], skip_existing=True, step_options={"nope": {}})
+    assert eb.EMMapFitStep(resolution=3.5).options["resolution"] == 3.5

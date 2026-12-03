@@ -1,6 +1,6 @@
-# `tfvp.validate.checkmymetal`: CheckMyMetal
+# `tfvp.validate.checkmymetal`
 
-## API
+The `checkmymetal` step.
 
 ```{eval-rst}
 .. automodule:: tfvp.validate.checkmymetal

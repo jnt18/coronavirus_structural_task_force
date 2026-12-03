@@ -1,6 +1,6 @@
-# `tfvp.validate.pdb_redo`: PDB-REDO
+# `tfvp.validate.pdb_redo`
 
-## API
+The `pdb_redo` step.
 
 ```{eval-rst}
 .. automodule:: tfvp.validate.pdb_redo

@@ -169,8 +169,8 @@ class RunMixin:
     def _write_readmes(self, entries, classes: dict, skip: set[str]) -> int:
         """Rewrite the README of every entry with a folder, except ``skip``; returns how many."""
         from tfvp.database.readme import Readme
-        from tfvp.validate.orchestrator import VALIDATION_STEP_CLASSES
+        from tfvp.validate.steps import STEPS
 
-        writer = Readme(step_classes={**VALIDATION_STEP_CLASSES, **classes})
+        writer = Readme(step_classes={**STEPS, **classes})
         rows = [e for e in self._entries(entries) if e["id"] not in skip]
         return sum(writer.write(self, entry) is not None for entry in tqdm(rows, desc="README", unit="entry"))

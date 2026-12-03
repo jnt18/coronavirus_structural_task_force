@@ -127,13 +127,13 @@ class ResultsMixin:
         """
         import polars as pl
 
-        from tfvp.validate.orchestrator import VALIDATION_STEP_CLASSES
+        from tfvp.validate.steps import STEPS
 
         self._update_metric_definitions()
         stored = [(r["step"], r["name"]) for r in self.store.db.execute(
             "SELECT DISTINCT step, name FROM metric ORDER BY step, name")]
         defined = [*(("deposited", name) for name in DEPOSITED_METRICS),
-                   *((step, name) for step, cls in VALIDATION_STEP_CLASSES.items() for name in cls.metrics)]
+                   *((step, name) for step, cls in STEPS.items() for name in cls.metrics)]
         available = stored + [key for key in defined if key not in stored]
         if names == "all":
             columns = {f"{step}.{name}": (step, name) for step, name in stored}
@@ -155,13 +155,13 @@ class ResultsMixin:
 
     def _update_metric_definitions(self) -> None:
         """Recompute stored numbers from results when the built-in steps' metric definitions changed."""
-        from tfvp.validate.orchestrator import VALIDATION_STEP_CLASSES
+        from tfvp.validate.steps import STEPS
 
-        definitions = {name: sorted(cls.metrics) for name, cls in VALIDATION_STEP_CLASSES.items() if cls.metrics}
+        definitions = {name: sorted(cls.metrics) for name, cls in STEPS.items() if cls.metrics}
         if self.store.get_meta("metric_definitions") == definitions:
             return
         for record in self.store.all_validations():
-            cls = VALIDATION_STEP_CLASSES.get(record["step"])
+            cls = STEPS.get(record["step"])
             if cls is not None and cls.metrics:
                 self.store.set_metrics(record["entry_id"], record["step"],
                                        {metric: spec.value(metric, record["result"])

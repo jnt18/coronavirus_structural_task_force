@@ -10,7 +10,7 @@ before it, so you can build on them::
 
     attributes = {
         "description": RcsbAttribute("rcsb_polymer_entity.pdbx_description"),   # entity, text
-        "journal": RcsbAttribute("rcsb_primary_citation.journal_abbrev"),        # entry, text
+        "resolutions": RcsbAttribute("rcsb_entry_info.resolution_combined"),     # entry, list
         "organisms": RcsbAttribute("rcsb_entity_source_organism.ncbi_scientific_name"),  # entity, list
         "kind": Antibody(),                                                      # uses "description"
         "protein": UniProtMatch(),
@@ -284,8 +284,8 @@ class RcsbAttribute:
 
     The path says where the values belong. Paths from a polymer entity
     (``"rcsb_polymer_entity.pdbx_description"``) give entity-level values;
-    paths of entry fields (``"rcsb_primary_citation.journal_abbrev"``, or
-    the same seen from an entity, ``"entry.rcsb_primary_citation.journal_abbrev"``)
+    paths of entry fields (``"rcsb_entry_info.resolution_combined"``, or
+    the same seen from an entity, ``"entry.rcsb_entry_info.resolution_combined"``)
     give entry-level values, stored once per entry. The fields are listed at
     https://data.rcsb.org/data-attributes.html, and ``tfvp.rcsb.find_paths``
     finds the full path of a field name. The values are all values at the

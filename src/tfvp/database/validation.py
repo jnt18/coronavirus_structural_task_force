@@ -18,7 +18,7 @@ class ValidationMixin:
     def _resolve_steps(steps: Sequence) -> dict[str, type]:
         """Step classes by name: built-in names first (in pipeline order), then custom classes."""
         from tfvp.validate.base import ValidationStep
-        from tfvp.validate.orchestrator import VALIDATION_STEP_CLASSES as BUILT_IN
+        from tfvp.validate.steps import STEPS as BUILT_IN
 
         resolved: dict[str, type] = {}
         for step in steps:
@@ -79,24 +79,24 @@ class ValidationMixin:
         """Step objects for a run, sharing one container per Docker-based tool."""
         from tfvp.database.readme import Readme
         from tfvp.validate.docker_service import ContainerService
-        from tfvp.validate.orchestrator import CONTAINERS, VALIDATION_STEP_CLASSES
+        from tfvp.validate.steps import CONTAINERS, STEPS
 
         steps = {}
         for name, cls in classes.items():
             options = {"skip_existing": True, **dict(step_options).get(name, {})}
-            if name in CONTAINERS and cls is VALIDATION_STEP_CLASSES.get(name):
+            if name in CONTAINERS and cls is STEPS.get(name):
                 image, platform, run_args = CONTAINERS[name]
                 options["service"] = stack.enter_context(ContainerService(image, platform, self.data_root,
                                                                           run_args=run_args))
             steps[name] = cls(**options)
         if readme:
-            steps["readme"] = Readme(step_classes={**VALIDATION_STEP_CLASSES, **classes})
+            steps["readme"] = Readme(step_classes={**STEPS, **classes})
         return steps
 
     def _validate_entry(self, steps: dict, entry: dict, needed: dict[str, bool]) -> list[tuple]:
         """Run the needed steps on one entry; returns (step, status, result) for the database."""
         from tfvp.validate.base import Entry, succeeded
-        from tfvp.validate.orchestrator import find_structure_files
+        from tfvp.validate.base import find_structure_files
 
         directory = self.data_root / entry["path"]
         target = Entry(pdb_id=entry["id"], path=directory, exp_method=entry["method"],
@@ -139,7 +139,7 @@ class ValidationMixin:
             Counts: ``{"files", "results"}`` recorded.
         """
         from tfvp.validate.base import SUMMARY_NAME, succeeded
-        from tfvp.validate.orchestrator import VALIDATION_STEP_CLASSES
+        from tfvp.validate.steps import STEPS
 
         counts = {"files": 0, "results": 0}
         for entry in tqdm(self._entries(), desc="Reindexing", unit="entry"):
@@ -153,7 +153,7 @@ class ValidationMixin:
             for name, record in summary.items():
                 if name in known or not isinstance(record, dict) or "status" not in record:
                     continue
-                cls = VALIDATION_STEP_CLASSES.get(name)
+                cls = STEPS.get(name)
                 current = (record.get("updated") or "")[:10] >= revised
                 result = record.get("data") if succeeded(record["status"]) else None
                 self.store.set_validation(entry["id"], name, step_version=cls.version if cls else 1,

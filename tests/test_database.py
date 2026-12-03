@@ -11,7 +11,7 @@ from tfvp.fetch import NotAvailable
 from tfvp.attributes import RcsbAttribute
 from tfvp.rcsb import leaf_values, load_query
 from tfvp.store import gaps, merge_ranges
-from tfvp.validate import orchestrator
+from tfvp.validate import steps as built_in
 from tfvp.validate.base import Metric, ValidationStep
 
 QUERY = {"type": "terminal", "service": "text",
@@ -139,8 +139,8 @@ DESCRIPTION = {"description": RcsbAttribute("rcsb_polymer_entity.pdbx_descriptio
 @pytest.fixture
 def setup(tmp_path, monkeypatch):
     """Returns (make, rcsb, downloader, root); make(**definition) defines the database with data in root."""
-    monkeypatch.setitem(orchestrator.VALIDATION_STEP_CLASSES, "fake", FakeStep)
-    monkeypatch.setitem(orchestrator.VALIDATION_STEP_CLASSES, "needs_pdb", NeedsPdbStep)
+    monkeypatch.setitem(built_in.STEPS, "fake", FakeStep)
+    monkeypatch.setitem(built_in.STEPS, "needs_pdb", NeedsPdbStep)
     FakeStep.calls, NeedsPdbStep.calls = [], []
     FakeStep.version = 1
     rcsb, downloader = FakeRcsb(), FakeDownloader()
@@ -745,7 +745,7 @@ def test_website_table_matches_the_original(setup, tmp_path):
 
 def test_readme_takes_the_overview_from_the_database(setup):
     from tfvp.database.readme import Readme
-    from tfvp.validate.orchestrator import VALIDATION_STEP_CLASSES
+    from tfvp.validate.steps import STEPS as VALIDATION_STEP_CLASSES
 
     db, root = validated_database(setup)
     entry = db._entries(["1abc"])[0]

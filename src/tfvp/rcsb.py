@@ -15,7 +15,7 @@ entry, and ``find_paths`` looks up full paths, both without a request::
 
     from tfvp.rcsb import find_paths
     find_paths("ncbi_scientific_name")   # ['rcsb_entity_host_organism.ncbi_scientific_name', ...]
-    find_paths("journal_abbrev")         # [..., 'entry.rcsb_primary_citation.journal_abbrev', ...]
+    find_paths("resolution_combined")    # ['entry.rcsb_entry_info.resolution_combined']
 """
 
 from __future__ import annotations
@@ -166,11 +166,11 @@ def resolve_path(path: str) -> tuple[str, str]:
 
     Args:
         path: Dotted path, e.g. ``"rcsb_entity_source_organism.ncbi_scientific_name"``
-            (entity), ``"rcsb_primary_citation.journal_abbrev"`` or
-            ``"entry.rcsb_primary_citation.journal_abbrev"`` (entry).
+            (entity), ``"rcsb_entry_info.resolution_combined"`` or
+            ``"entry.rcsb_entry_info.resolution_combined"`` (entry).
 
     Returns:
-        ``(level, path from that level)``, e.g. ``("entry", "rcsb_primary_citation.journal_abbrev")``.
+        ``(level, path from that level)``, e.g. ``("entry", "rcsb_entry_info.resolution_combined")``.
 
     Raises:
         ValueError: If RCSB's schema has no such path; for a short path the
@@ -194,7 +194,7 @@ def find_paths(name: str) -> list[str]:
     """Data API paths that end in a field name, from RCSB's schema (no request).
 
     Args:
-        name: Field name, e.g. ``"ncbi_scientific_name"`` or ``"journal_abbrev"``.
+        name: Field name, e.g. ``"ncbi_scientific_name"`` or ``"resolution_combined"``.
 
     Returns:
         Full dotted paths from a polymer entity, the shortest first; entry

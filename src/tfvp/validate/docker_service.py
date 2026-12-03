@@ -28,7 +28,7 @@ import subprocess
 import uuid
 from pathlib import Path
 
-logger = logging.getLogger("xtal_validation.orchestrator.docker")
+logger = logging.getLogger(__name__)
 
 
 class DockerServiceError(RuntimeError):

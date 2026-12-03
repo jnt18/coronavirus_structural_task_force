@@ -22,14 +22,14 @@ DB_NAME = "tfvp.sqlite"
 
 MIGRATIONS = [
     """
-    -- Settings the database was built with (JSON values), e.g. the layout.
+    -- The definition (JSON values: data root, layout, attributes) and bookkeeping.
     CREATE TABLE meta (
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
     );
     CREATE TABLE query (
         name TEXT PRIMARY KEY,
-        json TEXT NOT NULL,          -- the RCSB search node used
+        json TEXT NOT NULL,          -- the RCSB Search API node
         added TEXT NOT NULL
     );
     -- Date ranges a query has been searched for. start NULL = from the beginning.
@@ -38,11 +38,11 @@ MIGRATIONS = [
         start TEXT,
         end TEXT NOT NULL
     );
+    -- One row per PDB entry; entry-level attributes are added as columns.
     CREATE TABLE entry (
         id TEXT PRIMARY KEY,
         title TEXT,
         method TEXT,
-        resolution REAL,
         release_date TEXT,
         revision_date TEXT,
         version TEXT,                -- "major.minor" revision
@@ -53,16 +53,10 @@ MIGRATIONS = [
         added TEXT NOT NULL,
         updated TEXT NOT NULL
     );
+    -- One row per polymer entity a query matched; entity-level attributes are added as columns.
     CREATE TABLE entity (
         id TEXT PRIMARY KEY,         -- e.g. "6m0j_2"
-        entry_id TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
-        polymer_type TEXT,
-        description TEXT,
-        sequence TEXT,
-        uniprot_ids TEXT,            -- JSON list
-        genes TEXT,                  -- JSON list
-        taxonomy_ids TEXT,           -- JSON list
-        chains TEXT                  -- JSON list of author chain IDs
+        entry_id TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE
     );
     CREATE INDEX entity_entry ON entity(entry_id);
     CREATE TABLE entity_query (
@@ -70,12 +64,21 @@ MIGRATIONS = [
         query TEXT NOT NULL REFERENCES query(name) ON DELETE CASCADE,
         PRIMARY KEY (entity_id, query)
     );
-    -- Attribute values per entity (RCSB or computed); value is a JSON list.
-    CREATE TABLE entity_attribute (
-        entity_id TEXT NOT NULL REFERENCES entity(id) ON DELETE CASCADE,
+    -- Which attribute values were computed (a computed value may be NULL).
+    CREATE TABLE attribute_done (
+        level TEXT NOT NULL,         -- entity or entry
+        id TEXT NOT NULL,
         name TEXT NOT NULL,
-        value TEXT NOT NULL,
-        PRIMARY KEY (entity_id, name)
+        PRIMARY KEY (level, id, name)
+    );
+    -- Data computed attributes fetched from elsewhere (e.g. UniProt entries), so
+    -- names stay the same across runs and nothing is fetched twice.
+    CREATE TABLE cache (
+        namespace TEXT NOT NULL,
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,         -- JSON
+        fetched TEXT NOT NULL,
+        PRIMARY KEY (namespace, key)
     );
     -- One row per file an entry needs. status: ok, unavailable (not deposited
     -- or not provided), error, deleted (removed after validation by update()).
@@ -102,6 +105,15 @@ MIGRATIONS = [
         finished TEXT NOT NULL,
         PRIMARY KEY (entry_id, step)
     );
+    -- Numbers from validation results (see ValidationStep.metrics) and, as step
+    -- "deposited", the resolution and R values from the entry's header; one row each.
+    CREATE TABLE metric (
+        entry_id TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
+        step TEXT NOT NULL,
+        name TEXT NOT NULL,
+        value REAL,
+        PRIMARY KEY (entry_id, step, name)
+    );
     CREATE TABLE run (
         id INTEGER PRIMARY KEY,
         kind TEXT NOT NULL,
@@ -110,67 +122,6 @@ MIGRATIONS = [
         start_date TEXT,
         end_date TEXT,
         summary TEXT                 -- JSON
-    );
-    """,
-    """
-    -- Numbers from validation results (see ValidationStep.metrics), one row each.
-    CREATE TABLE metric (
-        entry_id TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
-        step TEXT NOT NULL,
-        name TEXT NOT NULL,
-        value REAL,
-        PRIMARY KEY (entry_id, step, name)
-    );
-    """,
-    """
-    -- Deposited R values (from the entry's header), e.g. for the website table.
-    ALTER TABLE entry ADD COLUMN r_work REAL;
-    ALTER TABLE entry ADD COLUMN r_free REAL;
-    """,
-    """
-    -- Data computed attributes fetched from elsewhere (e.g. UniProt entries), so
-    -- names stay the same across runs and nothing is fetched twice.
-    CREATE TABLE cache (
-        namespace TEXT NOT NULL,
-        key TEXT NOT NULL,
-        value TEXT NOT NULL,         -- JSON
-        fetched TEXT NOT NULL,
-        PRIMARY KEY (namespace, key)
-    );
-    """,
-    """
-    -- What is known about entities is up to the database's attributes: the entity
-    -- table only links entities to entries; values live in entity_attribute and
-    -- (for entry-level attributes) entry_attribute.
-    ALTER TABLE entity DROP COLUMN polymer_type;
-    ALTER TABLE entity DROP COLUMN description;
-    ALTER TABLE entity DROP COLUMN sequence;
-    ALTER TABLE entity DROP COLUMN uniprot_ids;
-    ALTER TABLE entity DROP COLUMN genes;
-    ALTER TABLE entity DROP COLUMN taxonomy_ids;
-    ALTER TABLE entity DROP COLUMN chains;
-    CREATE TABLE entry_attribute (
-        entry_id TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
-        name TEXT NOT NULL,
-        value TEXT NOT NULL,         -- JSON list
-        PRIMARY KEY (entry_id, name)
-    );
-    """,
-    """
-    -- Attributes are columns: of entity (entity-level) or entry (entry-level),
-    -- added and removed as the definition changes. attribute_done records which
-    -- values were computed (a computed value may be NULL). Deposited numbers
-    -- (resolution, R values) are metrics of the step "deposited".
-    DROP TABLE entity_attribute;
-    DROP TABLE entry_attribute;
-    ALTER TABLE entry DROP COLUMN resolution;
-    ALTER TABLE entry DROP COLUMN r_work;
-    ALTER TABLE entry DROP COLUMN r_free;
-    CREATE TABLE attribute_done (
-        level TEXT NOT NULL,         -- entity or entry
-        id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        PRIMARY KEY (level, id, name)
     );
     """,
 ]

@@ -35,8 +35,7 @@ class Readme:
         Returns:
             The README path, or None if the entry has no folder.
         """
-        from tfvp.validate.base import Entry
-        from tfvp.validate.orchestrator import find_structure_files
+        from tfvp.validate.base import Entry, find_structure_files
         from tfvp.validate.readme import README_NAME, render_readme
 
         if not entry["path"] or not (db.data_root / entry["path"]).is_dir():

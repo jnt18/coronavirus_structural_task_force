@@ -1,4 +1,4 @@
-# `tfvp.validate.em_map_fit`: cryo-EM model-map validation
+# Cryo-EM model-map fit
 
 The `em_map_fit` step scores how well an electron-microscopy model fits its
 map. It reproduces the *Atomic model validation* job of CCP-EM
@@ -62,10 +62,3 @@ originals:
 The thresholds in the Task Force paper (average FSC < 0.4, MI < 0.4, more than
 10 % SMOC outliers) were set on the 2021 scales, so they do not carry over
 directly.
-
-## API
-
-```{eval-rst}
-.. automodule:: tfvp.validate.em_map_fit
-   :members:
-```

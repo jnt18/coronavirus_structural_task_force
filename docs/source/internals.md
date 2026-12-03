@@ -1,0 +1,117 @@
+# Under the hood
+
+This page is for contributors: how `tfvp` is put together and why. Using
+`tfvp` needs none of it.
+
+## Goals
+
+1. **The main product is the validation numbers** described in Croll et
+   al. (2021), "Making the invisible enemy visible": per-entry quality
+   indicators for every structure that matches a query, kept up to date
+   weekly, in one SQLite file. Structure files and entry folders are a
+   second product.
+2. **Anyone can set up their own pipeline.** The defaults work with almost
+   no configuration, and each part (queries, attributes, layout, file
+   types, validation steps) can be replaced on its own.
+3. **No wasted work.** Each stage asks the database what still needs doing,
+   instead of walking folders or reprocessing everything.
+
+## Package layout
+
+| Module | Contents |
+|---|---|
+| `tfvp/database/` | `Database`, one mixin per part: `definition.py` (creating, opening, `config()`, `save()`), `search.py` (search, attributes, folders), `files.py` (downloads), `validation.py` (choosing and running steps, `reindex()`), `run.py` (`update()`), `results.py` (views, `tables()`, `sql()`), `website.py` and `readme.py` (each entry's README) |
+| `tfvp/store.py` | `Store`, the SQLite file: schema, migrations, reading and writing records |
+| `tfvp/settings.py` | The definition as stored, and which changes are structural |
+| `tfvp/rcsb.py` | RCSB search and data API through rcsb-api; path checks (`resolve_path`, `find_paths`) |
+| `tfvp/attributes.py` | `UniProtMatch`, `FastaMatch`, `RcsbAttribute`, the attribute protocol and its cache |
+| `tfvp/layout.py` | Folder templates |
+| `tfvp/fetch.py` | Which files an entry needs; the asynchronous downloader; structure factors to MTZ |
+| `tfvp/install.py` | chem_data and the Docker images: installing and removing them |
+| `tfvp/presets.py`, `tfvp/fasta/` | The task force's definitions and reference sequences |
+| `tfvp/validate/` | `base.py` (`ValidationStep`, `Entry`, `Metric`), `steps.py` (the built-in steps in run order), one module per step, `phenix_replication/` (the cctbx steps), `docker_service.py` (containers), `readme.py` (rendering an entry's README) and `docker/` (the Dockerfiles) |
+
+## The definition and the store
+
+`Database` keeps its definition in the `meta` and `query` tables, so a
+file is all that is needed to reopen it; the data root is stored relative to
+the file. On every `Database(...)` or `Database.open(...)`,
+`settings.structural_changes` compares the new definition with the stored
+one; additions apply, anything else needs `accept_changes`.
+
+Attributes are columns of `entity` or `entry`, added, dropped or emptied by
+`Store.sync_attribute_columns` as the definition changes; `attribute_done`
+records which values were computed, since a computed value may be NULL.
+Types come from RCSB's schema for an `RcsbAttribute`, lists (`many`) are
+JSON. Changing an attribute empties it and every attribute after it,
+because later attributes may use earlier values.
+
+Schema changes are numbered migrations (`store.MIGRATIONS`), applied when a
+file is opened; `PRAGMA user_version` records how far a file is.
+
+## A run
+
+`update()` (`run.py`):
+
+1. **Search** (`search.py`): each query is wrapped as an rcsb-api query
+   (`rcsb.StoredQuery`) with the date window `&`-ed on and run for polymer
+   entities; entry metadata comes in batched data API requests; entries,
+   entities, the query links and deposited metrics are stored; a searched
+   range is recorded in `coverage` only after its entries are stored.
+   Then each attribute computes the values that are missing, in definition
+   order, and `layout()` assigns (and moves) folders.
+2. **Download and validate** (`run.py`, `files.py`, `validation.py`): the
+   entries that need files or steps are collected from the database. A
+   background thread with its own event loop downloads at most `prefetch`
+   entries ahead; validation and all database writes stay on the main
+   thread. For each entry, the steps it needs are decided from the
+   `validation` table (no result, entry revised, step version raised, input
+   arrived after `no_input`, `force`/`retry_failed`) and run; their status,
+   result and metrics are stored, and its README is written.
+
+Every write happens per entry, so an interrupted run leaves a consistent
+database and the next run continues.
+
+## Validation steps
+
+`ValidationStep.run` (`validate/base.py`) owns the lifecycle shared by all
+steps: `check_input` → skip if complete → `prepare` → `execute` →
+`format_result` → `summarize` → record in `validation_summary.json`. It
+never raises: an exception becomes an `error: …` status and the step's new
+output files are removed. A failure never replaces an earlier success in
+the summary. `missing_requirements()` is checked once per run, so a missing
+tool is reported once instead of failing every entry.
+
+Heavy imports (cctbx, matplotlib, numpy, scipy) happen inside the steps'
+functions, so the step classes, and with them `tfvp` itself, load without
+the `validate` extra. AUSPEX and Haruspex run through `ContainerService`:
+one long-lived container per run (`docker exec` per entry), with the data
+root mounted at the same path inside.
+
+## Decisions
+
+- Users get polars DataFrames; inside, stages pass plain Python objects and
+  talk to the database. SQL is the way to combine tables, and pandas users
+  read the same file with `pandas.read_sql_query`.
+- Labels are attributes: a computed value is an attribute like a fetched
+  one, with no separate mechanism.
+- An entry whose entities have several values goes in one folder,
+  `proteinA-proteinB`.
+- Superseded entries are kept and marked, with their numbers, because those
+  numbers may already be cited.
+- Input files are deleted only by `update(keep_files=False)`; validation
+  outputs are always kept, as the verifiable source of every number.
+- `UniProtMatch` caches the UniProt entries it fetched, so names stay
+  stable even if UniProt renames a protein later.
+
+## Tests and documentation
+
+```bash
+uv sync                      # tfvp with all extras, pytest and Jupyter
+uv run pytest                # no network or validation tools needed: RCSB and downloads are faked
+uv run --group docs sphinx-build -b html docs/source docs/build
+```
+
+The tests that need the `validate` extra skip themselves without it. The
+documentation is built without the package's dependencies (they are mocked
+in `docs/source/conf.py`), as on Read the Docs.

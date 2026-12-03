@@ -4,9 +4,9 @@ This tutorial follows the latest structures of two subtypes of influenza A,
 H1N1 and H3N2, the way the Coronavirus Structural Task Force followed
 SARS-CoV-2: it searches them, names their proteins, downloads and validates
 them, and then changes what is stored. The same steps work for any organism
-or any other RCSB search, in a script or in a Jupyter notebook. Section 15
-shows the ready-made definitions (presets), and section 16 maps the old
-`update` pipeline's functions to `tfvp`.
+or any other RCSB search, in a script or in a Jupyter notebook. The last
+section shows the task force's ready-made definitions (presets). The
+[user guide](guide/index.md) explains each step in more detail.
 
 ## 1. Install
 
@@ -104,10 +104,10 @@ comes from (`tfvp.attributes.UniProtMatch()`), with polyproteins split.
 ## 5. Add attributes
 
 Attributes are values stored for every polymer entity (or entry), from
-RCSB's data API fields or computed (like `protein`). Title, version,
-method, dates and the deposited resolution and R values are always stored,
-so they are not attributes. These are the gene names, UniProt's and the
-depositors':
+RCSB's data API or computed (like `protein`). These are the fields the
+task force recorded for each entity: the gene names (UniProt's and the
+depositors'), the entity's names, the source organism and the entity's
+chains:
 
 ```python
 from tfvp.attributes import RcsbAttribute
@@ -116,8 +116,17 @@ attributes = {
     "protein": protein,
     "gene": RcsbAttribute("uniprots.rcsb_uniprot_protein.gene.name.value"),
     "source_gene": RcsbAttribute("rcsb_entity_source_organism.rcsb_gene_name.value"),
+    "common_names": RcsbAttribute("rcsb_polymer_entity.rcsb_macromolecular_names_combined.name"),
+    "scientific_name": RcsbAttribute("rcsb_entity_source_organism.scientific_name"),
+    "chains": RcsbAttribute("rcsb_polymer_entity_container_identifiers.auth_asym_ids"),
 }
 ```
+
+The task force also recorded each entry's title, method, version (major
+and minor revision) and resolution. `tfvp` always stores these, so they
+need no attribute: `title`, `method` and `version` are columns of
+`db.entries()`, and the deposited resolution (and R-work, R-free) are the
+metrics `deposited.resolution`, `deposited.r_work` and `deposited.r_free`.
 
 To find a field, search RCSB's schema for its name and pick one of the full
 paths:
@@ -125,7 +134,8 @@ paths:
 ```python
 from tfvp.rcsb import find_paths
 
-find_paths("journal_abbrev")   # [..., 'entry.rcsb_primary_citation.journal_abbrev', ...]
+find_paths("scientific_name")
+# ['rcsb_entity_host_organism.scientific_name', 'rcsb_entity_source_organism.scientific_name', ...]
 ```
 
 The fields are listed at <https://data.rcsb.org/data-attributes.html>.
@@ -133,9 +143,9 @@ rcsb-api checks the path when you create the `RcsbAttribute`, without a
 request, so a mistake shows before the database sees it:
 `RcsbAttribute("ncbi_scientific_name")` fails and lists the two full paths
 that end in that name. The path also says where the value belongs: a field
-of the entry, such as `rcsb_primary_citation.journal_abbrev`, is stored once
-per entry; the gene names belong to each entity. Attributes are computed in
-the order given, and each sees the values of those before it.
+of the entry, such as `rcsb_entry_info.resolution_combined`, is stored once
+per entry; the fields above belong to each entity. Attributes are computed
+in the order given, and each sees the values of those before it.
 
 ## 6. Choose the folders, then download and validate
 
@@ -152,6 +162,23 @@ db.update(start="2026-10-28", end="2026-11-25")
 
 ```text
 Creating new database at /…/influenza.sqlite
+```
+
+```python
+db.entries().select("id", "title", "method", "version", "gene", "chains", "path")
+db.metrics(["deposited.resolution"])
+```
+
+```text
+┌──────┬─────────────────────────────────┬─────────────────────┬─────────┬────────┬─────────────────┬──────────────────────────────────────┐
+│ id   ┆ title                           ┆ method              ┆ version ┆ gene   ┆ chains          ┆ path                                 │
+╞══════╪═════════════════════════════════╪═════════════════════╪═════════╪════════╪═════════════════╪══════════════════════════════════════╡
+│ 32qc ┆ Structure of 3' cRNA bound avi… ┆ ELECTRON MICROSCOPY ┆ 1.0     ┆ ["NS"] ┆ ["D"]           ┆ pdb/Nuclear_export_protein/H1N1/32qc │
+│ 9umy ┆ Cryo-EM structure of hemagglut… ┆ ELECTRON MICROSCOPY ┆ 1.0     ┆ ["HA"] ┆ ["A", "B", "C"] ┆ pdb/Hemagglutinin/H1N1/9umy          │
+│ 9un0 ┆ Cryo-EM structure of hemagglut… ┆ ELECTRON MICROSCOPY ┆ 1.0     ┆ ["HA"] ┆ ["A", "B", "C"] ┆ pdb/Hemagglutinin/H1N1/9un0          │
+│ 9z45 ┆ Crystal structure of H3N2 in c… ┆ X-RAY DIFFRACTION   ┆ 1.0     ┆ ["NA"] ┆ ["A"]           ┆ pdb/Neuraminidase/H3N2/9z45          │
+│ …    ┆ …                               ┆ …                   ┆ …       ┆ …      ┆ …               ┆ …                                    │
+└──────┴─────────────────────────────────┴─────────────────────┴─────────┴────────┴─────────────────┴──────────────────────────────────────┘
 ```
 
 Downloads need a folder to go to, the data root. Give it when opening the
@@ -233,7 +260,7 @@ db.metrics(["deposited.resolution", "xtriage.d_min", "cablam.outliers_percent", 
 A metric is named `step.metric`, or just `metric` where only one step has it
 (`clashscore` alone is ambiguous: MolProbity reports one too).
 `db.metrics()` gives all of them. Each step's `metrics` says what the
-numbers are and which direction is better (see [](tfvp/validate/index.md)). The
+numbers are and which direction is better (see [](guide/validation.md)). The
 resolution and R values as deposited are the metrics of the step
 `deposited`.
 
@@ -330,28 +357,7 @@ It deletes only files it downloaded itself, so files from earlier runs are
 kept. If you later add a step that needs the deleted files, `update()`
 downloads them again.
 
-## 10. Organise by RCSB attributes
-
-To sort the entries by journal and then by protein, add the journal and a
-layout that uses it when opening the database; what you pass is added to
-the stored definition:
-
-```python
-db = tfvp.Database.open(
-    "influenza.sqlite",
-    attributes={"journal": RcsbAttribute("rcsb_primary_citation.journal_abbrev")},
-    layout="{journal}/{protein}/{entry}",
-    accept_changes=True,     # the layout changes, see below
-)
-db.update()                  # fetches the journal for existing entries and moves the folders
-db.entries().select("id", "journal", "protein", "path")
-```
-
-An entry's value in the layout is its entry-level value, or the values of
-its entities, sorted and joined with `-`. Fields can also share one folder
-name: `layout="{journal}_{protein}/{entry}"`.
-
-## 11. Change the definition
+## 10. Change the definition
 
 `tfvp.Database.open(database_path, ...)` adds what you pass to the stored
 definition; `tfvp.Database(database_path, ...)` replaces it with the full
@@ -372,7 +378,7 @@ definition you give (the way to remove something).
 
   ```text
   tfvp.database.SettingsChanged: The definition changes what this database was built with:
-    - the layout changed from 'pdb/{protein}/{query}/{entry}' to '{journal}/{protein}/{entry}' (folders will move)
+    - the layout changed from 'pdb/{protein}/{query}/{entry}' to 'pdb/{protein}/{query}/{year}/{entry}' (folders will move)
   Undo the changes, or pass accept_changes=True to apply them.
   ```
 
@@ -380,7 +386,7 @@ definition you give (the way to remove something).
   entry folders; the next `update()` also does it. Giving a data root to a
   database that has none is not a change.
 
-## 12. Compute your own attributes
+## 11. Compute your own attributes
 
 An attribute is any object with a `compute` method that returns a value
 per entity (or per entry, with `level = "entry"`; a list of values, with
@@ -435,7 +441,7 @@ sequences). That is how the built-in ones work:
   it matches in FASTA files (section 4). Its options are `evalue` (the
   sequence search's cutoff, default 1) and `workers` (concurrent searches).
 
-## 13. Your own validation steps
+## 12. Your own validation steps
 
 A step is a subclass of `ValidationStep` with a `name`, an `execute` method
 that does the work, and a `summarize` method that returns what to keep.
@@ -466,7 +472,7 @@ goes to each entry's `validation/validation_summary.json` and to the
 database, like the built-in steps' results. Steps are run options, not part
 of the definition, so a step class does not need to be importable later.
 
-## 14. The website table
+## 13. The website table
 
 ```python
 db.website("stats.db", github="https://github.com/me/my-structures/tree/main/{path}")
@@ -489,7 +495,7 @@ before `write_csv`).
 rewrites all of them, for example after adding an attribute: the Overview
 lists the entry's attributes and queries.
 
-## 15. Presets
+## 14. Presets
 
 The task force's definitions are ready-made: `tfvp.presets.covid()` (the
 queries SARS-CoV and SARS-CoV-2, proteins named after their FASTA files) and
@@ -507,18 +513,3 @@ db.update(start="beginning")
 Like any definition, a preset can be added to, for example
 `tfvp.Database("covid.sqlite", **presets.covid(), data_root="data")`, or
 changed by editing the dict before passing it.
-
-## 16. Coming from the update pipeline
-
-| `update` pipeline | `tfvp` |
-|---|---|
-| `config.Presets().queries(...)` | Queries as in section 2, or `presets.covid()` and `presets.influenza()` |
-| `config.Presets().attributes(...)` | `RcsbAttribute(path)`; title, version, method and resolution are always stored |
-| `config.Presets().functions(...)` | Not needed: the version is combined, `layout` replaces `path_in_repo` |
-| `utils.get_time()` for `start` and `end` | `update()` continues from the last search (`start="last_update"`) |
-| `query.get_ids(start, end, queries)` | `db.update(start, end)` |
-| `query.get_proteins(ids, fasta_paths)` | `attributes={"protein": FastaMatch(fasta_paths)}` |
-| `query.get_df(ids, attributes, functions)` | `db.entries()`, updated in place by every `update()` |
-| `io.download_files(df, start, end, repo_path, extensions)` | `db.update(download=True, file_types=[...])` with a data root |
-| `io.delete_superseded(...)` | Automatic: superseded entries are marked, not deleted |
-| `report.write_reports`, `align.sequence_alignment`, `RMSD.calculate_rmsd` | Not in `tfvp` yet |

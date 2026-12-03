@@ -1,6 +1,6 @@
-# `tfvp.validate.haruspex`: Haruspex
+# `tfvp.validate.haruspex`
 
-## API
+The `haruspex` step.
 
 ```{eval-rst}
 .. automodule:: tfvp.validate.haruspex

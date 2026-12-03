@@ -1,0 +1,48 @@
+# User guide
+
+Everything in `tfvp` goes through one object, `tfvp.Database`. Its arguments
+define what the database holds and where it puts it; `update()` then
+searches, downloads and validates:
+
+```python
+import tfvp
+
+db = tfvp.Database("influenza.sqlite", queries=queries, attributes=attributes,
+                   layout="pdb/{protein}/{query}/{entry}", data_root="data")
+db.update(start="beginning", download=True, validate=True)
+```
+
+The arguments are stored in the database file, so later sessions only need
+`tfvp.Database.open("influenza.sqlite")`. One page per argument says what
+it means and what to put there:
+
+| Argument | Default | Page |
+|---|---|---|
+| `database_path` | `None` (in memory) | [The database file](database_path.md): where everything is stored, and how |
+| `queries` | required | [Queries](queries.md): which structures belong in the database |
+| `data_root` | `None` | [Data root](data_root.md): where the files and validation results go |
+| `attributes` | `{"protein": UniProtMatch()}` | [Attributes](attributes.md): what is stored about each entity or entry |
+| `layout` | `"{query}/{protein}/{entry}"` | [Layout](layout.md): the folder of each entry |
+| `accept_changes` | `False` | [Changing the definition](accept_changes.md): adding, changing and removing what is stored |
+
+The other pages describe running and reading a database:
+
+- [Search, download, validate](workflow.md): what `update()` does, step by
+  step, and how runs continue and resume.
+- [Validation steps](validation.md): each built-in step, what it needs and
+  produces, and how to add your own.
+- [Results](results.md): the tables, the numbers and the website table.
+
+```{toctree}
+:hidden:
+
+database_path
+queries
+data_root
+attributes
+layout
+accept_changes
+workflow
+validation
+results
+```

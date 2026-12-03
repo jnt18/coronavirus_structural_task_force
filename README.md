@@ -85,8 +85,10 @@ The task force's own definitions are presets:
 
 ## Documentation
 
-The documentation in [`docs/`](docs/source) has a tutorial, a page for each
-module of the package with its API, and the design. Build it with:
+The documentation in [`docs/`](docs/source) has the installation, a
+tutorial, a user guide (one page per `Database` argument, the
+search-download-validate workflow, the validation steps and the results),
+the API reference, and how `tfvp` works under the hood. Build it with:
 
 ```bash
 uv run --group docs sphinx-build -b html docs/source docs/build

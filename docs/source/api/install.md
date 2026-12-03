@@ -1,0 +1,8 @@
+# `tfvp.install`
+
+Setting up and removing chem_data and the Docker images; see [Installation](../installation.md).
+
+```{eval-rst}
+.. automodule:: tfvp.install
+   :members:
+```

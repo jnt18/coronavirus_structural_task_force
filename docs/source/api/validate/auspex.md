@@ -1,6 +1,6 @@
-# `tfvp.validate.auspex`: AUSPEX
+# `tfvp.validate.auspex`
 
-## API
+The `auspex` step.
 
 ```{eval-rst}
 .. automodule:: tfvp.validate.auspex

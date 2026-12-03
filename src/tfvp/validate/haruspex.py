@@ -21,7 +21,7 @@ from pathlib import Path
 from tfvp.validate.base import Entry, ValidationStep
 from tfvp.validate.docker_service import image_missing, run_tool
 
-logger = logging.getLogger("xtal_validation.orchestrator.haruspex")
+logger = logging.getLogger(__name__)
 
 # Images are built by tfvp.build_containers(). Set HARUSPEX_GPU=1
 # to use the NVIDIA GPU image (Linux only); HARUSPEX_IMAGE/HARUSPEX_PLATFORM

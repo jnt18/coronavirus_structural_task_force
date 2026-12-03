@@ -6,5 +6,5 @@ called ``phenix.xtriage``, ``phenix.molprobity``, ``phenix.clashscore``,
 These modules do the same with the open-source cctbx (``mmtbx``) installed
 with this package, using Reduce2/Probe2 where Phenix used the legacy
 ``reduce``/``probe`` programs. How the numbers compare is documented in
-``docs/source/tfvp/validate/phenix_replication.md``.
+``docs/source/guide/validation/xray_geometry.md``.
 """
