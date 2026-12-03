@@ -97,3 +97,14 @@ def test_unverified_links_are_left_out(tmp_path):
     text = render_readme(entry, entry.load_summary(), {}, links)
     assert "**PDBr**: https://www.rcsb.org/structure/1abc" in text
     assert "PDBe" not in text
+
+
+def test_readme_credits_the_programs_whose_results_it_shows(tmp_path):
+    entry = make_entry(tmp_path)
+    entry.record("pdb_redo", "done", {"directory": "validation/pdb-redo"})
+    entry.record("cablam", "done", {})
+    text = render_readme(entry, entry.load_summary(), {}, FakeLinks())
+    credits = text[text.index("## Credits"):]
+    assert "**PDB-REDO**: Joosten et al. (2012)" in credits and "https://pdb-redo.eu/license" in credits
+    assert "**CaBLAM (cctbx)**" in credits and "**cctbx**: Grosse-Kunstleve et al. (2002)" in credits
+    assert "AUSPEX" not in credits and "Croll et al. (2021)" in credits

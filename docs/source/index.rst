@@ -13,7 +13,8 @@ guide explains :doc:`each argument of tfvp.Database <guide/database/index>`, the
 :doc:`search-download-validate workflow <guide/workflow>`, the
 :doc:`validation steps <guide/validation/index>` and the :doc:`results <guide/results/index>`.
 The :doc:`api/index` lists every class and function, and :doc:`api/internals` explains how
-``tfvp`` works, for contributors.
+``tfvp`` works, for contributors; :doc:`api/credits` lists the software and data ``tfvp`` uses,
+with their licences and what to cite.
 
 .. toctree::
    :caption: User guide
@@ -32,3 +33,4 @@ The :doc:`api/index` lists every class and function, and :doc:`api/internals` ex
 
    api/index
    api/internals
+   api/credits

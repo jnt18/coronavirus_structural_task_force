@@ -3,10 +3,11 @@
 This quickstart follows the latest structures of two subtypes of influenza A,
 H1N1 and H3N2, the way the Coronavirus Structural Task Force followed
 SARS-CoV-2: it searches them, names their proteins, downloads and validates
-them, and then changes what is stored. The same steps work for any organism
-or any other RCSB search, in a script or in a Jupyter notebook. The last
-section shows the task force's ready-made definitions (presets). The
-[user guide](database/index.md) explains each step in more detail.
+them, and runs again a week later. The same steps work for any organism or
+any other RCSB search, in a script or in a Jupyter notebook. The last
+section shows the task force's ready-made definitions (presets); the
+[user guide](database/index.md) explains each step in more detail and how
+to extend `tfvp`.
 
 ## 1. Install
 
@@ -343,167 +344,13 @@ released or revised then are missing. Run with start/end set to fill the gap.
 To fill everything before your first range, run once with
 `db.update(start="beginning", end="2026-10-27")`.
 
-## 9. Keep only the numbers
-
-The validation outputs in each entry's `validation/` folder and the
-database are the results; the downloaded files are only inputs. With
-`keep_files=False`, `update()` deletes each entry's input files once it is
-validated, so only a few entries' files are on disk at a time:
-
-```python
-db.update(download=True, validate=True, keep_files=False, file_types=["cif", "pdb", "mtz"],
-          steps=["xtriage", "cablam", "clashscore"])
-```
-
-It deletes only files it downloaded itself, so files from earlier runs are
-kept. If you later add a step that needs the deleted files, `update()`
-downloads them again.
-
-## 10. Change the definition
-
-`tfvp.Database.open(database_path, ...)` adds what you pass to the stored
-definition; `tfvp.Database(database_path, ...)` replaces it with the full
-definition you give (the way to remove something).
-
-- **Additions just work:** a new query or a new attribute. A new query
-  must be searched from the beginning once:
-
-  ```python
-  h5n1 = attrs.rcsb_entity_source_organism.taxonomy_lineage.name == "H5N1"
-  db = tfvp.Database.open("influenza.sqlite", queries={"H5N1": h5n1})
-  db.update(start="beginning", queries=["H5N1"])
-  ```
-
-- **Changes to what is stored need confirmation:** changing or removing a
-  query or an attribute, or changing the layout or the data root.
-  Defining the database then fails and says what would change:
-
-  ```text
-  tfvp.database.SettingsChanged: The definition changes what this database was built with:
-    - the layout changed from 'pdb/{protein}/{query}/{entry}' to 'pdb/{protein}/{query}/{year}/{entry}' (folders will move)
-  Undo the changes, or pass accept_changes=True to apply them.
-  ```
-
-  With `accept_changes=True` the changes apply. `db.layout()` moves the
-  entry folders; the next `update()` also does it. Giving a data root to a
-  database that has none is not a change.
-
-## 11. Compute your own attributes
-
-An attribute is any object with a `compute` method that returns a value
-per entity (or per entry, with `level = "entry"`; a list of values, with
-`many = True`). Attributes are computed in the
-order they are defined, and each one sees the values of those before it.
-For example, a category of your own that separates antibody fragments from
-the rest, using RCSB's description of each entity:
-
-```python
-# my_attributes.py
-class Antibody:
-    def compute(self, records):
-        return {r["id"]: "antibody" if "Fab" in (r["description"] or "") else "other" for r in records}
-```
-
-```python
-from my_attributes import Antibody
-
-db = tfvp.Database.open("influenza.sqlite", attributes={
-    "description": RcsbAttribute("rcsb_polymer_entity.pdbx_description"),
-    "kind": Antibody(),
-}, layout="{query}/{kind}/{protein}/{entry}", accept_changes=True)
-```
-
-`compute` gets one dict per entity, `{"id", "entry_id"}` plus the value of
-each attribute defined before it (for an entry-level attribute, one per
-entry: `{"id"}` plus the list of its entities' values). It is called
-only for those with no value yet: new ones, those of revised entries, and
-all of them when the attribute, or one before it, is added or changed. A
-query only stores the entities it matches. The taxonomy queries, for
-example, store no antibodies at all, so a category like this matters
-for queries that match whole complexes.
-
-The database records the attribute as `my_attributes:Antibody`, and
-`Database.open` recreates it, as long as `my_attributes` can be imported. If
-your class takes arguments, give it a `settings()` method that returns them
-as a dict. A class defined in a notebook cell cannot be recreated; pass it
-when opening, `tfvp.Database.open("influenza.sqlite", attributes={"kind": Antibody()})`.
-
-An attribute that fetches data from elsewhere can take a second argument,
-`compute(records, context)`. `context.cache` keeps the data in the
-database, so it is fetched only once, and `context.rcsb` is the database's
-RCSB client (`context.rcsb.polymers(ids)` gives polymer types and
-sequences). That is how the built-in ones work:
-
-- **`UniProtMatch()`**, the default `protein`, has these options:
-  `unmatched=""` leaves out entities with no UniProt entry, such as
-  antibodies, so an RBD-antibody complex (with a query that matches both)
-  goes to `Spike_protein_S1/`. `rename={"3C-like proteinase nsp5": "mpro"}`
-  uses your own names.
-- **`FastaMatch(paths)`** names each entity after the reference sequence
-  it matches in FASTA files (section 4). Its options are `evalue` (the
-  sequence search's cutoff, default 1) and `workers` (concurrent searches).
-
-## 12. Your own validation steps
-
-A step is a subclass of `ValidationStep` with a `name`, an `execute` method
-that does the work, and a `summarize` method that returns what to keep.
-`metrics` names the numbers worth comparing across entries:
-
-```python
-import tfvp
-from tfvp.validate.base import Metric, ValidationStep
-
-class ResolutionCheck(ValidationStep):
-    name = "resolution_check"
-    version = 1      # raise it when the step changes, to redo it for every entry
-    metrics = {"resolution": Metric("Resolution from the header", better="lower", unit="Å")}
-
-    def execute(self, entry):
-        import gemmi
-        return gemmi.read_structure(str(entry.model_path)).resolution
-
-    def summarize(self, entry, result):
-        return {"resolution": result}
-
-db.update(search=False, validate=True, steps=["xtriage", "cablam", "clashscore", ResolutionCheck])
-db.metrics(["resolution_check.resolution", "xtriage.d_min"])
-```
-
-The step runs only on entries that have no result from it yet. Its result
-goes to each entry's `validation/validation_summary.json` and to the
-database, like the built-in steps' results. Steps are run options, not part
-of the definition, so a step class does not need to be importable later.
-
-## 13. The website table
-
-```python
-db.website("stats.db", github="https://github.com/me/my-structures/tree/main/{path}")
-```
-
-`website()` returns the table of insidecorona.net/our-database as a polars
-DataFrame, with the columns of the original website table, and with a path
-also writes it, as a SQLite file with a `stats` table or as `.json`. Its
-R values are the deposited ones, as on the site; `rfree="molprobity.r_free"`
-takes MolProbity's recalculated values instead. Any metric, attribute or
-entry field works as a source.
-
-For anything else, the DataFrames write themselves: for example
-`db.entries().join(db.metrics(), on="id").write_parquet("results.parquet")`
-(lists become text with `.with_columns(pl.col(pl.List(pl.String)).list.join("; "))`
-before `write_csv`).
-
-`update()` writes each entry's `README.md` as it validates it.
-`db.update(search=False, readme="all")`
-rewrites all of them, for example after adding an attribute: the Overview
-lists the entry's attributes and queries.
-
-## 14. Presets
+## 9. Presets
 
 The task force's definitions are ready-made: `tfvp.presets.covid()` (the
 queries SARS-CoV and SARS-CoV-2, proteins named after their FASTA files) and
 `tfvp.presets.influenza()` (H1N1, H3N2, H5N1 and H5N8, proteins named after
 the H3N2 file). Each returns the `queries`, `attributes` and `layout` of
-sections 2 to 6, as arguments of `Database`:
+sections 2 to 6 above, as arguments of `Database`:
 
 ```python
 from tfvp import presets
@@ -515,3 +362,19 @@ db.update(start="beginning")
 Like any definition, a preset can be added to, for example
 `tfvp.Database("covid.sqlite", **presets.covid(), data_root="data")`, or
 changed by editing the dict before passing it.
+
+## Next steps
+
+The [user guide](database/index.md) goes further:
+
+- **Changing the definition** (adding a query or an attribute, moving the
+  folders): [Changing the definition](database/accept_changes.md).
+- **Your own attributes**, such as a category computed from other
+  attributes: [Attributes](database/attributes.md).
+- **Your own validation steps:** [Your own steps](validation/own_steps.md).
+- **What each validation step checks**, with its sources:
+  [Validation steps](validation/index.md).
+- **Keeping only the numbers** (deleting input files after validation),
+  resuming and redoing runs: [Search, download, validate](workflow.md).
+- **Reading the results** with SQL or pandas, weekly reports, the protein
+  folders and the website table: [Results](results/index.md).

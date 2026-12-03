@@ -1,7 +1,7 @@
 # Haruspex, CPU build (linux/arm64 or linux/amd64).
 # Build context: a checkout of https://github.com/thorn-lab/haruspex with
-# docker/haruspex_compat.py copied into its docker/ folder (see
-# scripts/setup_validation_containers.sh). Image size: about 1.6 GB.
+# docker/haruspex_compat.py copied into its docker/ folder (``tfvp.build_containers()``
+# does this). Image size: about 1.6 GB.
 FROM python:3.7-slim-bullseye
 
 WORKDIR /opt/hpx

@@ -1,4 +1,4 @@
-# X-ray and geometry validation
+# Comparison with Phenix
 
 The `xtriage`, `molprobity`, `cablam`, `clashscore`, `reduce` and `charts`
 steps reproduce the original Task Force scripts in

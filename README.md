@@ -96,6 +96,38 @@ locally from [`docs/`](docs/source):
 uv run --group docs sphinx-build -b html docs/source docs/build
 ```
 
+## Credits and licences
+
+`tfvp` runs other people's programs and uses public data. It distributes
+none of them: pip installs the libraries, `tfvp.install_chem_data()`
+downloads cctbx's reference data unchanged, and `tfvp.build_containers()`
+builds AUSPEX and Haruspex on your machine from their repositories. Each
+keeps its own licence. If you publish results made with `tfvp`, please cite
+the tools whose results you use:
+
+| Tool or data | Used for | Licence | Cite |
+|---|---|---|---|
+| Coronavirus Structural Task Force | the pipeline `tfvp` reimplements | MIT | Croll et al. (2021) *Nat. Struct. Mol. Biol.* 28, 404–408, [doi:10.1038/s41594-021-00593-7](https://doi.org/10.1038/s41594-021-00593-7) |
+| cctbx: xtriage, MolProbity, CaBLAM, Reduce2/Probe2 | `xtriage`, `molprobity`, `clashscore`, `reduce`, `cablam`, `charts` | cctbx licence (BSD-style) | Grosse-Kunstleve et al. (2002) *J. Appl. Cryst.* 35, 126–136; Williams et al. (2018) *Protein Sci.* 27, 293–315; Prisant et al. (2020) *Protein Sci.* 29, 315–329; Zwart et al. (2005) *CCP4 Newsletter* 43 |
+| servalcat | `em_map_fit` | MPL 2.0 | Yamashita et al. (2021) *Acta Cryst.* D77, 1282–1291 |
+| BioTEMPy (TEMPy 2) | `em_map_fit` (run as separate programs) | GPL 3.0 | Cragnolini et al. (2021) *Acta Cryst.* D77, 41–47 |
+| AUSPEX | `auspex` | LGPL 3.0+ | Thorn et al. (2017) *Acta Cryst.* D73, 729–737 |
+| Haruspex | `haruspex` | MIT | Mostosi et al. (2020) *Angew. Chem. Int. Ed.* 59, 14788–14795 |
+| PDB-REDO databank | `pdb_redo` | free; attribute PDB-REDO ([policy](https://pdb-redo.eu/license)) | Joosten et al. (2012) *Acta Cryst.* D68, 484–496 |
+| CheckMyMetal web server | `checkmymetal` | web service | Gucwa et al. (2024) *IUCrJ* 11, 871–877 |
+| gemmi | `sequence`, `rmsd`, file conversion | MPL 2.0 | Wojdyr (2022) *J. Open Source Softw.* 7, 4200 |
+| Biopython | `sequence`, FASTA | Biopython / BSD-3-Clause | Cock et al. (2009) *Bioinformatics* 25, 1422–1423 |
+| matplotlib, PyVista | charts, heatmaps, Haruspex image | PSF-based, MIT | Hunter (2007); Sullivan & Kaszynski (2019) |
+| RCSB PDB / wwPDB, EMDB | search, metadata, structures, maps | CC0 | Berman et al. (2000) *Nucleic Acids Res.* 28, 235–242 |
+| UniProt | `UniProtMatch`, H3N2 reference sequences | CC BY 4.0 | UniProt Consortium (2023) *Nucleic Acids Res.* 51, D523–D531 |
+| NCBI RefSeq | SARS-CoV and SARS-CoV-2 reference sequences | no restrictions | NC_004718.3, NC_045512.2 |
+
+The [credits page](https://coronavirus-structural-task-force.readthedocs.io/en/latest/api/credits.html)
+lists every dependency with its licence and full references, and each
+validation step's page in the user guide cites its sources. The bundled
+reference sequences are attributed in [`src/tfvp/fasta/README.md`](src/tfvp/fasta/README.md),
+and every entry's `README.md` credits the programs whose results it holds.
+
 ## Development
 
 ```bash

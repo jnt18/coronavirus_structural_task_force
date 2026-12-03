@@ -69,6 +69,22 @@ db = tfvp.Database.open("influenza.sqlite")
 db.update(download=True, validate=True, steps=["xtriage", "molprobity", "cablam"])
 ```
 
+## Keeping only the numbers
+
+The validation outputs in each entry's `validation/` folder and the
+database are the results; the downloaded files are only inputs. With
+`keep_files=False`, `update()` deletes each entry's input files once it is
+validated, so only a few entries' files are on disk at a time:
+
+```python
+db.update(download=True, validate=True, keep_files=False, file_types=["cif", "pdb", "mtz"],
+          steps=["xtriage", "cablam", "clashscore"])
+```
+
+It deletes only files it downloaded itself, so files from earlier runs are
+kept. If you later add a step that needs the deleted files, `update()`
+downloads them again.
+
 ## What is done again, and what is not
 
 Downloading and validating cover every entry that still needs it, not

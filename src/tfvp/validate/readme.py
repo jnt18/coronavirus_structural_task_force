@@ -134,6 +134,7 @@ def render_readme(entry, summary, step_classes, links: LinkChecker,
         _rmsd(entry, done.get("rmsd")),
         _not_performed(entry, summary, step_classes),
         _external_links(entry, links),
+        _credits(done),
     ]
     return "\n\n".join(section for section in sections if section) + "\n"
 
@@ -470,6 +471,54 @@ def _reason(status: str) -> str:
     if kind == "error":
         return "failed ({})".format(detail) if detail else "failed"
     return status
+
+
+# What each step's results in an entry folder should credit: (program, citation, link).
+CREDITS = {
+    "pdb_redo": [("PDB-REDO", "Joosten et al. (2012) Acta Cryst. D68, 484–496; data used under the "
+                  "PDB-REDO usage policy, https://pdb-redo.eu/license", "https://doi.org/10.1107/S0907444911054515")],
+    "auspex": [("AUSPEX", "Thorn et al. (2017) Acta Cryst. D73, 729–737", "https://doi.org/10.1107/S205979831700969X")],
+    "haruspex": [("Haruspex", "Mostosi et al. (2020) Angew. Chem. Int. Ed. 59, 14788–14795",
+                  "https://doi.org/10.1002/anie.202000421")],
+    "em_map_fit": [("Servalcat", "Yamashita et al. (2021) Acta Cryst. D77, 1282–1291",
+                    "https://doi.org/10.1107/S2059798321009475"),
+                   ("TEMPy", "Cragnolini et al. (2021) Acta Cryst. D77, 41–47",
+                    "https://doi.org/10.1107/S2059798320014928")],
+    "xtriage": [("xtriage (cctbx)", "Zwart et al. (2005) CCP4 Newsletter 43, contribution 7", "")],
+    "molprobity": [("MolProbity (cctbx)", "Williams et al. (2018) Protein Sci. 27, 293–315",
+                    "https://doi.org/10.1002/pro.3330")],
+    "clashscore": [("MolProbity (cctbx)", "Williams et al. (2018) Protein Sci. 27, 293–315",
+                    "https://doi.org/10.1002/pro.3330")],
+    "reduce": [("Reduce (cctbx)", "Word et al. (1999) J. Mol. Biol. 285, 1735–1747",
+                "https://doi.org/10.1006/jmbi.1998.2401")],
+    "cablam": [("CaBLAM (cctbx)", "Prisant et al. (2020) Protein Sci. 29, 315–329",
+                "https://doi.org/10.1002/pro.3786")],
+    "charts": [("MolProbity (cctbx)", "Williams et al. (2018) Protein Sci. 27, 293–315",
+                "https://doi.org/10.1002/pro.3330")],
+    "checkmymetal": [("CheckMyMetal", "Gucwa et al. (2024) IUCrJ 11, 871–877",
+                      "https://doi.org/10.1107/S2052252524007073")],
+    "sequence": [("Biopython", "Cock et al. (2009) Bioinformatics 25, 1422–1423",
+                  "https://doi.org/10.1093/bioinformatics/btp163")],
+    "rmsd": [("GEMMI", "Wojdyr (2022) J. Open Source Softw. 7, 4200", "https://doi.org/10.21105/joss.04200")],
+}
+CCTBX = ("cctbx", "Grosse-Kunstleve et al. (2002) J. Appl. Cryst. 35, 126–136",
+         "https://doi.org/10.1107/S0021889801017824")
+
+
+def _credits(done) -> str:
+    """Who to credit for the results in this folder, as their licences and usage policies ask."""
+    found = []
+    for name in done:
+        found += CREDITS.get(name, [])
+    if any("(cctbx)" in program for program, _, _ in found):
+        found.append(CCTBX)
+    lines = []
+    for program, citation, url in dict.fromkeys(found):
+        lines.append("- **{}**: {}{}".format(program, citation, " ({})".format(url) if url else ""))
+    lines.append("- **Structure data**: wwPDB, https://www.wwpdb.org; validated with tfvp following the "
+                 "Coronavirus Structural Task Force, Croll et al. (2021) Nat. Struct. Mol. Biol. 28, 404–408 "
+                 "(https://doi.org/10.1038/s41594-021-00593-7)")
+    return "## Credits\n\n" + "\n".join(lines)
 
 
 def _external_links(entry, links) -> str:

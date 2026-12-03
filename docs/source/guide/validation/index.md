@@ -1,5 +1,15 @@
 # Validation steps
 
+Automatic validation compares each structure with what is known about
+molecules in general (geometry, contacts, conformations) and with its own
+experimental data, so that problems are visible before anyone builds on the
+structure. The Coronavirus Structural Task Force did this for every SARS-CoV
+and SARS-CoV-2 structure within a day of its release, and found many
+structures that could be improved [1, 2]. Automatic checks do not replace
+looking at a structure: the task force inspected representative structures
+residue by residue, and recommends checking every outlier relevant to your
+question yourself [2, 3].
+
 The validation steps are the Coronavirus Structural Task Force's checks,
 done with open-source software: cctbx, servalcat, BioTEMPy and gemmi, with
 AUSPEX and Haruspex in Docker containers. Phenix and CCP-EM are not needed.
@@ -15,21 +25,25 @@ its findings in `validation/validation_summary.json` and the database, and
 reports the numbers worth comparing as metrics (`db.metrics()`, see
 [Results](../results/index.md)).
 
-| Step | Applies to | Output in the entry folder | Metrics | Needs |
-|---|---|---|---|---|
-| `pdb_redo` | X-ray | `validation/pdb-redo/` | — | network |
-| `auspex` | X-ray | `validation/auspex/amplitudes.jpg`, `intensities.jpg` | `ice_ring_score_max`, `nemo_count` | `validate`, Docker image |
-| `haruspex` | EM | `validation/haruspex/` | — | Docker image |
-| `em_map_fit` | EM | `validation/em_validation/model_map_validation.json` | `resolution`, `fsc_avg`, `ccc_mask`, `mi_mask`, `smoc_outlier_percent` | `validate` |
-| `xtriage` | X-ray | `validation/Xtriage_output.log` | `d_min`, `completeness`, `i_over_sigma` | `validate` |
-| `cablam` | all | `validation/molprobity/cablam.out` | `outliers_percent`, `disfavored_percent`, `ca_geom_outliers_percent` | `validate`, `chem_data` |
-| `clashscore` | all | `validation/molprobity/clashscore.txt` | `clashscore` | `validate`, `chem_data` |
-| `reduce` | all | `validation/molprobity/{id}.H.pdb` | — | `validate`, `chem_data` |
-| `molprobity` | all | `validation/molprobity/molprobity.out` | `molprobity_score`, `clashscore`, `rama_favored_percent`, `rama_outliers_percent`, `rota_outliers_percent`, `cbeta_outliers`, `r_work`, `r_free` | `validate`, `chem_data` |
-| `charts` | all | `validation/molprobity/{id}_rama.pdf`, `{id}_multichart.pdf` | — | `validate`, `chem_data` |
-| `checkmymetal` | models with metals | `validation/checkmymetal/` | `metal_sites` | network |
-| `sequence` | all (mmCIF) | `validation/sequence_alignment.txt` | `identity`, `mutations`, `unmodelled` | — |
-| `rmsd` | all (mmCIF) | `validation/rmsd.csv`; `heatmap.png` in the compared folder | `rmsd_min`, `rmsd_median`, `compared` | the other entries' models; matplotlib for the heatmap |
+| Step | What it checks | Applies to | Needs |
+|---|---|---|---|
+| [`pdb_redo`](pdb_redo.md) | Re-refinement and WHAT_CHECK by PDB-REDO | X-ray | network |
+| [`auspex`](auspex.md) | Ice rings and other pathologies of the diffraction data | X-ray | `validate`, Docker image |
+| [`haruspex`](haruspex.md) | Secondary structure recognisable in the map | cryo-EM | Docker image |
+| [`em_map_fit`](em_map_fit.md) | Model-map fit: FSC, CCC, MI, SMOC | cryo-EM | `validate` |
+| [`xtriage`](xtriage.md) | Data quality: completeness, strength, twinning | X-ray | `validate` |
+| [`cablam`](cablam.md) | Backbone conformation at low resolution | all | `validate`, `chem_data` |
+| [`clashscore`](clashscore.md) | Steric overlaps of all atoms | all | `validate`, `chem_data` |
+| [`reduce`](reduce.md) | Model with hydrogens | all | `validate`, `chem_data` |
+| [`molprobity`](molprobity.md) | Geometry: Ramachandran, rotamers, Cβ, clashes, MolProbity score, R values | all | `validate`, `chem_data` |
+| [`charts`](charts.md) | Ramachandran page and per-residue chart | all | `validate`, `chem_data` |
+| [`checkmymetal`](checkmymetal.md) | Metal and ion sites | models with metals | network |
+| [`sequence`](sequence.md) | Mutations, unmodelled residues and glycans, against reference sequences | all (mmCIF) | — |
+| [`rmsd`](rmsd.md) | RMSD to the other structures in the folder | all (mmCIF) | the other models; matplotlib for the heatmap |
+
+Each step's page says what it checks and why, with the sources, what
+`tfvp` runs, its outputs and metrics, its options, how it differs from the
+task force's pipeline, and the software's licence.
 
 The steps run in this order. Each entry's `README.md` reports on all of
 them, listing those that have not run.
@@ -60,14 +74,34 @@ Each step returns a status per entry: `done`, `skipped`, `no_input: …`
 (e.g. no reflection file), `not_applicable: …` (e.g. xtriage on a cryo-EM
 entry) or `error: …`. A later failure never replaces an earlier success.
 
-The pages below describe [each built-in step](steps.md), [writing your own](own_steps.md) and [how the results compare with the original pipeline](differences.md).
+[Writing your own steps](own_steps.md) adds checks of your own;
+[Differences from the original pipeline](differences.md) and
+[Comparison with Phenix](xray_geometry.md) say how the results compare with
+the task force's.
 
 ```{toctree}
 :hidden:
 
-steps
+pdb_redo
+auspex
+haruspex
+em_map_fit
+xtriage
+cablam
+clashscore
+reduce
+molprobity
+charts
+checkmymetal
+sequence
+rmsd
 own_steps
 differences
-cryo_em
 xray_geometry
 ```
+
+## References
+
+1. Croll, T., Diederichs, K., Fischer, F., Fyfe, C., Gao, Y., Horrell, S., Joseph, A. P., Kandler, L., Kippes, O., Kirsten, F., Müller, K., Nolte, K., Payne, A., Reeves, M. G., Richardson, J., Santoni, G., Stäb, S., Tronrud, D., Williams, C. & Thorn, A. (2021). Making the invisible enemy visible. *Nat. Struct. Mol. Biol.* 28, 404–408. <https://doi.org/10.1038/s41594-021-00593-7>
+2. Coronavirus Structural Task Force. *The procedure.* insidecorona.net. <https://insidecorona.net/the-procedure/>
+3. Coronavirus Structural Task Force. *Quality indicators: using corona virus structures in downstream computational projects.* insidecorona.net. <https://insidecorona.net/quality-indicators/>

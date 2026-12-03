@@ -1,6 +1,6 @@
 # AUSPEX (linux/amd64). Build context: a checkout of
 # https://github.com/YunyunGao/AUSPEX with docker/auspex-environment.yml copied
-# into it (see scripts/setup_validation_containers.sh). ~2.9 GB on disk.
+# into it (``tfvp.build_containers()`` does this). ~2.9 GB on disk.
 FROM mambaorg/micromamba:1.5.10
 WORKDIR /opt/auspex
 COPY --chown=$MAMBA_USER:$MAMBA_USER auspex-environment.yml /tmp/environment.yml
