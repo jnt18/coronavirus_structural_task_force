@@ -65,7 +65,9 @@ class RunMixin:
                 files are on disk at a time; they are downloaded again if a
                 later step needs them.
             readme: ``True``: write ``README.md`` for each entry validated
-                in this run. ``"all"``: also rewrite the README of every other
+                in this run, and describe the protein folders they are in
+                (see ``write_protein_folders``; with a ``protein`` attribute
+                and a layout with a ``{protein}`` folder). ``"all"``: also rewrite the README of every other
                 entry with a folder (e.g. after adding an attribute, since
                 the Overview lists them); ``update(search=False,
                 readme="all")`` does only that. ``False``: write none.
@@ -106,6 +108,8 @@ class RunMixin:
                                                     force, retry_failed)
         if readme == "all":
             counts["readmes"] = self._write_readmes(entries, classes, skip=validated)
+        if readme == "all" or (readme and validated):
+            counts["protein_folders"] = self._write_protein_folders(None if readme == "all" else validated)
         self.store.finish_run(run_id, counts)
         return counts
 
@@ -167,6 +171,20 @@ class RunMixin:
             hint = "their downloads failed; run again to retry" if download else "run with download=True first"
             print(f"{len(waiting)} entries have no finished downloads ({shown}); {hint}.")
         return validated
+
+    def _write_protein_folders(self, entry_ids: set[str] | None) -> int:
+        """Rewrite the protein folders of these entries (``None``: all); 0 if the layout has none."""
+        from tfvp.database.protein_folders import folder_template
+
+        if "protein" not in self.attributes:
+            return 0
+        try:
+            folder_template(self.layout_template, "protein")
+        except ValueError:
+            return 0
+        folders = "all" if entry_ids is None else [
+            folder for folder, found in self.protein_folders().items() if any(e["id"] in entry_ids for e in found)]
+        return len(self.write_protein_folders(folders=folders))
 
     def _write_readmes(self, entries, classes: dict, skip: set[str]) -> int:
         """Rewrite the README of every entry with a folder, except ``skip``; returns how many."""

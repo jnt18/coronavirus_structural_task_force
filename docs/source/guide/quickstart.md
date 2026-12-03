@@ -1,17 +1,17 @@
-# Tutorial: your own validation database
+# Quickstart
 
-This tutorial follows the latest structures of two subtypes of influenza A,
+This quickstart follows the latest structures of two subtypes of influenza A,
 H1N1 and H3N2, the way the Coronavirus Structural Task Force followed
 SARS-CoV-2: it searches them, names their proteins, downloads and validates
 them, and then changes what is stored. The same steps work for any organism
 or any other RCSB search, in a script or in a Jupyter notebook. The last
 section shows the task force's ready-made definitions (presets). The
-[user guide](guide/index.md) explains each step in more detail.
+[user guide](database/index.md) explains each step in more detail.
 
 ## 1. Install
 
 ```bash
-pip install "tfvp[validate] @ git+https://github.com/thorn-lab/coronavirus_structural_task_force"
+pip install "tfvp[validate] @ git+https://github.com/jnt18/task-force-validation-pipeliner"
 ```
 
 Without `[validate]` you get searching, downloading and the database, and
@@ -37,17 +37,19 @@ A query says which polymer entities belong in the database. These match the
 entities whose source organism's taxonomy lineage includes the subtype:
 
 ```python
-from rcsbapi.search import AttributeQuery
+from rcsbapi.search import search_attributes as attrs
 
 queries = {
-    "H1N1": AttributeQuery("rcsb_entity_source_organism.taxonomy_lineage.name", "exact_match", "H1N1"),
-    "H3N2": AttributeQuery("rcsb_entity_source_organism.taxonomy_lineage.name", "exact_match", "H3N2"),
+    "H1N1": attrs.rcsb_entity_source_organism.taxonomy_lineage.name == "H1N1",
+    "H3N2": attrs.rcsb_entity_source_organism.taxonomy_lineage.name == "H3N2",
 }
 ```
 
 The names (`H1N1`, `H3N2`) are yours; they appear in the folders and in the
-results. Queries combine with `&`, `|` and `~`, for example
-`~AttributeQuery(...)` to exclude a lineage, or `& TextQuery("hemagglutinin")`;
+results. `search_attributes` has every field of RCSB's search, compared
+with `==`, `<`, `<=`, `>`, `>=` or methods such as `.contains_phrase(...)`,
+and queries combine with `&`, `|` and `~`, for example
+`(attrs.rcsb_entity_source_organism.taxonomy_lineage.name == "H3N2") & (attrs.rcsb_entry_info.resolution_combined <= 3.0)`;
 see <https://rcsbapi.readthedocs.io/en/latest/search_api/query_construction.html>.
 You can also build the search on <https://www.rcsb.org> (**Advanced
 Search**), click **Search API** above the results and save the JSON. That
@@ -260,7 +262,7 @@ db.metrics(["deposited.resolution", "xtriage.d_min", "cablam.outliers_percent", 
 A metric is named `step.metric`, or just `metric` where only one step has it
 (`clashscore` alone is ambiguous: MolProbity reports one too).
 `db.metrics()` gives all of them. Each step's `metrics` says what the
-numbers are and which direction is better (see [](guide/validation.md)). The
+numbers are and which direction is better (see [](validation/index.md)). The
 resolution and R values as deposited are the metrics of the step
 `deposited`.
 
@@ -367,7 +369,7 @@ definition you give (the way to remove something).
   must be searched from the beginning once:
 
   ```python
-  h5n1 = AttributeQuery("rcsb_entity_source_organism.taxonomy_lineage.name", "exact_match", "H5N1")
+  h5n1 = attrs.rcsb_entity_source_organism.taxonomy_lineage.name == "H5N1"
   db = tfvp.Database.open("influenza.sqlite", queries={"H5N1": h5n1})
   db.update(start="beginning", queries=["H5N1"])
   ```

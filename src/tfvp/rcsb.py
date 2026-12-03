@@ -1,6 +1,7 @@
 """RCSB search and metadata through rcsb-api (``rcsbapi.search`` and ``rcsbapi.data``).
 
-A query is an rcsb-api search query (``AttributeQuery(...) & TextQuery(...)``)
+A query is an rcsb-api search query (``(attrs.some.field == value) & TextQuery(...)``,
+with ``attrs`` being ``rcsbapi.search.search_attributes``)
 or the JSON that rcsb.org shows under "Search API" for an advanced search;
 both become the same search node, which is stored in the database.
 ``search`` adds the date window (initial release or latest revision within

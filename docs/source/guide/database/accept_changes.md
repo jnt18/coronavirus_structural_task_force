@@ -40,4 +40,4 @@ Either way, the new definition is compared with the stored one:
 
 Run options are not part of the definition: file types, validation steps
 and step options are arguments of each `update()`, so adding a step later
-needs no change at all (see [Search, download, validate](workflow.md)).
+needs no change at all (see [Search, download, validate](../workflow.md)).

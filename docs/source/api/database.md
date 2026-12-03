@@ -1,6 +1,6 @@
 # `tfvp.Database`
 
-`Database` and its exceptions; how to use it is in the [user guide](../guide/index.md). The class is assembled from one mixin per part in `tfvp.database` (definition, search, files, validation, run, results, compare, reports, website).
+`Database` and its exceptions; how to use it is in the [user guide](../guide/database/index.md). The class is assembled from one mixin per part in `tfvp.database` (definition, search, files, validation, run, results, compare, reports, protein folders, website).
 
 ```{eval-rst}
 .. autoclass:: tfvp.Database
@@ -24,6 +24,14 @@
 .. autofunction:: tfvp.database.reports.release_week
 
 .. autofunction:: tfvp.database.reports.render_report
+```
+
+## `tfvp.database.protein_folders`
+
+```{eval-rst}
+.. autofunction:: tfvp.database.protein_folders.sequons
+
+.. autofunction:: tfvp.database.protein_folders.folder_template
 ```
 
 ## `tfvp.database.readme`

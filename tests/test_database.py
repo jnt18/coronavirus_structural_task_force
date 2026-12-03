@@ -176,10 +176,10 @@ def test_load_query_accepts_copied_search_api_json():
 
 
 def test_load_query_accepts_rcsb_api_queries():
-    from rcsbapi.search import AttributeQuery, TextQuery
+    from rcsbapi.search import TextQuery
+    from rcsbapi.search import search_attributes as attrs
 
-    query = AttributeQuery("rcsb_entity_source_organism.taxonomy_lineage.id", "exact_match", "2697049") & \
-        TextQuery("protease")
+    query = (attrs.rcsb_entity_source_organism.taxonomy_lineage.id == "2697049") & TextQuery("protease")
     node = load_query(query)
     assert node["type"] == "group" and node == load_query(json.dumps(node))  # stored and read back alike
 
@@ -762,7 +762,7 @@ def test_update_can_rewrite_every_readme(setup, monkeypatch):
     monkeypatch.setattr(readme.Readme, "write", lambda self, db, entry: written.append(entry["id"]) or entry["id"])
     db, _ = validated_database(setup)
     counts = db.update(search=False, download=False, validate=False, readme="all")
-    assert counts == {"readmes": 2} and written == ["1abc", "2def"]
+    assert counts == {"readmes": 2, "protein_folders": 2} and written == ["1abc", "2def"]
     with pytest.raises(ValueError, match="readme is True, False or 'all'"):
         db.update(readme="some", download=True, validate=True)
     with pytest.raises(ValueError, match="Nothing to do"):

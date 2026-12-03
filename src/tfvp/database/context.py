@@ -106,6 +106,10 @@ class StepContext:
         """Store structure comparisons (see ``Store.set_pairs``)."""
         self._db.store.set_pairs(rows)
 
+    def validation(self, entry_id: str, step: str) -> dict | None:
+        """An entry's stored outcome of a step (``status``, ``result``, ...), or ``None``."""
+        return self._db.store.validations(entry_id).get(step)
+
     def succeeded(self, step: str) -> set[str]:
         """IDs of the entries with a successful result of a step."""
         return self._db.store.succeeded_steps(step)

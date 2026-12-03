@@ -22,7 +22,7 @@ db = tfvp.Database.open("influenza.sqlite")              # later: reopens it, fa
   and the data root can be moved together.
 - **Other programs.** It is an ordinary SQLite file (`db.database_path`):
   `sqlite3 influenza.sqlite` in a terminal, Python's `sqlite3` or pandas
-  read it too (see [Results](results.md)).
+  read it too (see [Results](../results/index.md)).
 
 ## What is inside
 

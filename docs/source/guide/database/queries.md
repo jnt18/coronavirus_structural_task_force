@@ -7,12 +7,13 @@ entities of an entry that match none of the queries (an antibody bound to a
 viral protein, say) are not.
 
 ```python
-from rcsbapi.search import AttributeQuery, TextQuery
+from rcsbapi.search import TextQuery
+from rcsbapi.search import search_attributes as attrs
 
-lineage = "rcsb_entity_source_organism.taxonomy_lineage.name"
+lineage = attrs.rcsb_entity_source_organism.taxonomy_lineage.name
 queries = {
-    "H1N1": AttributeQuery(lineage, "exact_match", "H1N1"),
-    "H3N2": AttributeQuery(lineage, "exact_match", "H3N2"),
+    "H1N1": lineage == "H1N1",
+    "H3N2": lineage == "H3N2",
 }
 ```
 
@@ -20,10 +21,16 @@ queries = {
   appear as `{query}` in the [layout](layout.md) and in `db.entries()`, and
   are how `update(queries=[...])` picks some of them.
 - **A query** is any of:
-  - an rcsb-api search query, combined with `&`, `|` and `~` (see
-    <https://rcsbapi.readthedocs.io/en/latest/search_api/query_construction.html>),
-    for example `AttributeQuery(lineage, "exact_match", "H3N2") & TextQuery("neuraminidase")`
-    or `AttributeQuery(lineage, "exact_match", "SARS-CoV") & ~AttributeQuery(lineage, "exact_match", "SARS-CoV-2")`;
+  - an rcsb-api search query, written with its operators: `==` (exact
+    match), `<`, `<=`, `>`, `>=`, and methods such as
+    `.contains_phrase(...)`, `.in_([...])` and `.exists()` on a field of
+    `search_attributes`; combined with `&` (and), `|` (or) and `~` (not)
+    (see <https://rcsbapi.readthedocs.io/en/latest/search_api/query_construction.html>).
+    For example `(lineage == "H3N2") & TextQuery("neuraminidase")`,
+    `(lineage == "SARS-CoV") & ~(lineage == "SARS-CoV-2")` or
+    `(lineage == "H3N2") & (attrs.rcsb_entry_info.resolution_combined <= 3.0)`.
+    Put each comparison in brackets when combining them: `&` binds more
+    tightly than `==`;
   - the JSON from rcsb.org: build the search under **Advanced Search**,
     click **Search API** above the results and save it. The file's path, its
     text or the parsed dict all work.
@@ -49,7 +56,7 @@ code nor the file. When `update()` searches:
 
 Each query remembers the date ranges it has been searched for (`coverage`
 table; `db.coverage()`), so later runs continue where it ended (see
-[Search, download, validate](workflow.md)).
+[Search, download, validate](../workflow.md)).
 
 ## Adding and changing queries
 
@@ -57,7 +64,7 @@ A query can be added at any time, without repeating the others, and is then
 searched from the beginning once:
 
 ```python
-h5n1 = AttributeQuery(lineage, "exact_match", "H5N1")
+h5n1 = lineage == "H5N1"
 db = tfvp.Database.open("influenza.sqlite", queries={"H5N1": h5n1})
 db.update(start="beginning", queries=["H5N1"])
 ```

@@ -41,7 +41,9 @@ those sequences, for the ``sequence`` validation step, with a
 ``reference_sequences(records, context)`` method: ``records`` are
 ``{"id": entity_id, "value": its value}`` and the result is
 ``{entity_id: [{"name", "sequence", "start"}]}``, candidates for each entity
-(``start`` numbers the sequence's first residue in the reference).
+(``start`` numbers the sequence's first residue in the reference; optionally
+``id``, ``source`` and ``url`` describe where the sequence comes from, for
+the protein folders' pages).
 
 The database records an attribute as its import path plus the arguments
 returned by its ``settings()`` method (none if it has no such method), so
@@ -124,6 +126,39 @@ def read_fasta(paths: Sequence[str | Path]) -> list[tuple[str, str]]:
     Returns:
         ``(name, sequence)`` pairs; repeated sequences are kept once.
     """
+    return [(r["name"], r["sequence"]) for r in fasta_records(paths)]
+
+
+def accession_url(accession: str) -> str | None:
+    """A web page for a sequence accession: UniProtKB, UniParc or NCBI Protein, if it looks like one of theirs.
+
+    Args:
+        accession: E.g. ``"P0DTD1"``, ``"UPI0002B796E0"`` or ``"YP_009725309.1"``.
+
+    Returns:
+        The URL, or ``None``.
+    """
+    if re.fullmatch(r"[A-Z]{2}_\d+(\.\d+)?|[A-Z]{3}\d{5}(\.\d+)?", accession):
+        return f"https://www.ncbi.nlm.nih.gov/protein/{accession}"
+    if re.fullmatch(r"UPI[0-9A-F]{10}", accession):
+        return f"https://www.uniprot.org/uniparc/{accession}"
+    if re.fullmatch(r"[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2}", accession):
+        return f"https://www.uniprot.org/uniprotkb/{accession}"
+    return None
+
+
+def fasta_records(paths: Sequence[str | Path]) -> list[dict]:
+    """The records of FASTA files, named as by ``read_fasta``.
+
+    Args:
+        paths: FASTA files.
+
+    Returns:
+        ``{"name", "sequence", "id", "source"}`` per record (``id``: the
+        accession, the part of a UniProt header between ``|``; ``source``:
+        the file name without its extension, e.g. ``"SARS-CoV-2"``);
+        repeated sequences are kept once.
+    """
     from Bio import SeqIO
 
     seen, proteins = set(), []
@@ -139,7 +174,9 @@ def read_fasta(paths: Sequence[str | Path]) -> list[tuple[str, str]]:
             sequence = str(record.seq)
             if sequence not in seen:
                 seen.add(sequence)
-                proteins.append((name.replace("-", "_").replace(" ", "_"), sequence))
+                parts = record.id.split("|")
+                proteins.append({"name": name.replace("-", "_").replace(" ", "_"), "sequence": sequence,
+                                 "id": parts[1] if len(parts) > 2 else record.id, "source": Path(path).stem})
     return proteins
 
 
@@ -166,7 +203,8 @@ class FastaMatch:
 
     def __init__(self, paths: Sequence[str | Path], workers: int = 10, evalue: float = 1.0, chunk: int = 2000):
         self.paths = [str(Path(p).resolve()) for p in ([paths] if isinstance(paths, (str, Path)) else paths)]
-        self.proteins = read_fasta(self.paths)
+        self.records = fasta_records(self.paths)
+        self.proteins = [(r["name"], r["sequence"]) for r in self.records]
         self.workers = workers
         self.evalue = evalue
         self.chunk = chunk
@@ -271,7 +309,7 @@ class FastaMatch:
             context: The database context.
 
         Returns:
-            ``{entity_id: [{"name", "sequence", "start": 1}]}``: the
+            ``{entity_id: [{"name", "sequence", "start": 1, "id", "source", "url"}]}``: the
             sequences that found the entity in the search, as cached by
             ``compute``; for entities named by their neighbours' hits (or
             computed before the cache existed), every sequence of their name.
@@ -281,8 +319,9 @@ class FastaMatch:
         for record in records:
             indices = cached.get(record["id"]) or [i for i, (name, _) in enumerate(self.proteins)
                                                    if name == record["value"]]
-            found[record["id"]] = [{"name": self.proteins[i][0], "sequence": self.proteins[i][1], "start": 1}
-                                   for i in indices]
+            found[record["id"]] = [{"name": self.records[i]["name"], "sequence": self.records[i]["sequence"],
+                                    "start": 1, "id": self.records[i]["id"], "source": self.records[i]["source"],
+                                    "url": accession_url(self.records[i]["id"])} for i in indices]
         return found
 
 
@@ -688,7 +727,10 @@ class UniProtMatch:
                 name, start, end = ((product.name, product.start, product.end) if product
                                     else (reference.name, 1, len(reference.sequence)))
                 sequences.append({"name": self.rename.get(name, name), "sequence": reference.sequence[start - 1:end],
-                                  "start": start})
+                                  "start": start, "id": reference.accession,
+                                  "source": "UniProt" if start == 1 and end == len(reference.sequence)
+                                  else f"UniProt, residues {start}-{end}",
+                                  "url": f"https://www.uniprot.org/uniprotkb/{reference.accession}"})
             found[entity_id] = sequences
         return found
 

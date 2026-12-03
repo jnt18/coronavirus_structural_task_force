@@ -97,7 +97,7 @@ class RmsdStep(ValidationStep):
         self.heatmap = bool(options.get("heatmap", True))
         self.settings = {"match": self.match, "min_coverage": self.min_coverage}
         self.folders: set[str] = set()
-        self._models: dict[tuple[str, str], list | None] = {}
+        self._models: dict[tuple[str, str], list] = {}
 
     def check_input(self, entry: Entry) -> str | None:
         return None if entry.files.get("cif") else "no_input: needs the mmCIF model"
@@ -167,13 +167,15 @@ class RmsdStep(ValidationStep):
     def _model(self, context, entry_id: str, version: str, path: Path | None = None) -> list | None:
         """An entry's chains to compare, loaded once per run (``None`` if its model is not on disk)."""
         key = (entry_id, version)
-        if key not in self._models:
+        if key not in self._models:  # a model that is missing now may be downloaded later in the run
             if path is None:
                 from tfvp.validate.base import find_structure_files
 
                 record = context.entry(entry_id)
                 path = find_structure_files(context.data_root / record["path"])["cif"] if record else None
-            self._models[key] = load_chains(path, entry_id, context.entities(entry_id), self.match) if path else None
+            if path is None:
+                return None
+            self._models[key] = load_chains(path, entry_id, context.entities(entry_id), self.match)
         return self._models[key]
 
 

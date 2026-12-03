@@ -1,4 +1,4 @@
-# User guide
+# Defining a database
 
 Everything in `tfvp` goes through one object, `tfvp.Database`. Its arguments
 define what the database holds and where it puts it; `update()` then
@@ -25,14 +25,6 @@ it means and what to put there:
 | `layout` | `"{query}/{protein}/{entry}"` | [Layout](layout.md): the folder of each entry |
 | `accept_changes` | `False` | [Changing the definition](accept_changes.md): adding, changing and removing what is stored |
 
-The other pages describe running and reading a database:
-
-- [Search, download, validate](workflow.md): what `update()` does, step by
-  step, and how runs continue and resume.
-- [Validation steps](validation.md): each built-in step, what it needs and
-  produces, and how to add your own.
-- [Results](results.md): the tables, the numbers and the website table.
-
 ```{toctree}
 :hidden:
 
@@ -42,7 +34,4 @@ data_root
 attributes
 layout
 accept_changes
-workflow
-validation
-results
 ```

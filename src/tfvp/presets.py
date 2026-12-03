@@ -24,10 +24,10 @@ LINEAGE = "rcsb_entity_source_organism.taxonomy_lineage.name"
 
 
 def _organism(name: str, without: str | None = None):
-    from rcsbapi.search import AttributeQuery
+    from rcsbapi.search import search_attributes as attrs
 
-    query = AttributeQuery(LINEAGE, "exact_match", name)
-    return query & ~AttributeQuery(LINEAGE, "exact_match", without) if without else query
+    lineage = attrs.rcsb_entity_source_organism.taxonomy_lineage.name
+    return (lineage == name) & ~(lineage == without) if without else lineage == name
 
 
 def _definition(queries: dict, fasta: list[str]) -> dict:

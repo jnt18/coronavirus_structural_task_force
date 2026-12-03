@@ -34,3 +34,10 @@ is downloaded, so `db.entries()` shows where each entry will go. Changing
 the layout of a database with folders is a structural change (see
 [Changing the definition](accept_changes.md)); the folders are then moved
 to the new layout by `db.layout()` or the next `update()`.
+
+## Protein folders
+
+With a folder named after the `protein` attribute (as in
+`pdb/{protein}/{query}/{entry}`), each of those folders gets a README, the
+reference sequences and a glycosylation table (see
+[Protein folders](../results/protein_folders.md)).

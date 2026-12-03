@@ -4,10 +4,9 @@ Define a database once; this creates its SQLite file, which stores the
 definition::
 
     import tfvp
-    from rcsbapi.search import AttributeQuery
+    from rcsbapi.search import search_attributes as attrs
 
-    sars2 = AttributeQuery("rcsb_entity_source_organism.taxonomy_lineage.name", "exact_match",
-                           "Severe acute respiratory syndrome coronavirus 2")
+    sars2 = attrs.rcsb_entity_source_organism.taxonomy_lineage.name == "Severe acute respiratory syndrome coronavirus 2"
     db = tfvp.Database("sars.sqlite", queries={"SARS-CoV-2": sars2})
     db.update(start="beginning")   # search only
     db = tfvp.Database.open("sars.sqlite", data_root="data")
@@ -29,6 +28,7 @@ from tfvp.database.compare import CompareMixin
 from tfvp.database.definition import (ALL_STEPS, DEFAULT_ATTRIBUTES, DEFAULT_LAYOUT, NO_OPTIONS, DefinitionMixin,
                                       MissingDataRoot, SettingsChanged)
 from tfvp.database.files import FilesMixin
+from tfvp.database.protein_folders import ProteinFoldersMixin
 from tfvp.database.reports import ReportsMixin
 from tfvp.database.results import ResultsMixin
 from tfvp.database.run import RunMixin
@@ -41,7 +41,7 @@ __all__ = ["ALL_STEPS", "DEFAULT_ATTRIBUTES", "DEFAULT_LAYOUT", "NO_OPTIONS", "D
 
 
 class Database(DefinitionMixin, SearchMixin, FilesMixin, ValidationMixin, RunMixin, ResultsMixin,
-               CompareMixin, ReportsMixin, WebsiteMixin):
+               CompareMixin, ReportsMixin, ProteinFoldersMixin, WebsiteMixin):
     """Define a database, creating its SQLite file if it does not exist.
 
     The definition is stored in the file; later sessions reopen it with
@@ -53,8 +53,9 @@ class Database(DefinitionMixin, SearchMixin, FilesMixin, ValidationMixin, RunMix
             default) keeps the database in memory, for trying things out: it
             is gone when Python exits unless copied to a file with ``save``.
         queries: ``{name: query}``, all queries of the database. A query is an
-            rcsb-api search query (``rcsbapi.search.AttributeQuery(...) &
-            TextQuery(...)``), a JSON file as copied from "Search API" on
+            rcsb-api search query (``(attrs.rcsb_entry_info.resolution_combined
+            <= 3.0) & TextQuery(...)``, with ``attrs`` being
+            ``rcsbapi.search.search_attributes``), a JSON file as copied from "Search API" on
             rcsb.org, or that JSON as a dict.
         data_root: Folder for the downloaded data and validation results:
             one folder per entry, as given by ``layout``. Stored relative to

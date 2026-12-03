@@ -47,7 +47,7 @@ week on.
 `tfvp` needs Python 3.10 or newer:
 
 ```bash
-pip install "tfvp[validate] @ git+https://github.com/thorn-lab/coronavirus_structural_task_force"
+pip install "tfvp[validate] @ git+https://github.com/jnt18/task-force-validation-pipeliner"
 ```
 
 Without `[validate]` you get searching, downloading and the database, and
@@ -67,9 +67,9 @@ tfvp.remove_chem_data(); tfvp.remove_containers()   # to undo both
 
 ```python
 import tfvp
-from rcsbapi.search import AttributeQuery
+from rcsbapi.search import search_attributes as attrs
 
-h3n2 = AttributeQuery("rcsb_entity_source_organism.taxonomy_lineage.name", "exact_match", "H3N2")
+h3n2 = attrs.rcsb_entity_source_organism.taxonomy_lineage.name == "H3N2"
 db = tfvp.Database("influenza.sqlite", queries={"H3N2": h3n2},
                    layout="pdb/{protein}/{query}/{entry}")
 db.update(start="2026-10-28", end="2026-11-25")   # search
@@ -85,10 +85,12 @@ The task force's own definitions are presets:
 
 ## Documentation
 
-The documentation in [`docs/`](docs/source) has the installation, a
-tutorial, a user guide (one page per `Database` argument, the
-search-download-validate workflow, the validation steps and the results),
-the API reference, and how `tfvp` works under the hood. Build it with:
+The documentation is at
+<https://coronavirus-structural-task-force.readthedocs.io/en/latest/>: a user
+guide (installation, a quickstart, one page per `Database` argument, the
+search-download-validate workflow, the validation steps and the results)
+and a reference (the API, and how `tfvp` works under the hood). To build it
+locally from [`docs/`](docs/source):
 
 ```bash
 uv run --group docs sphinx-build -b html docs/source docs/build
@@ -97,8 +99,8 @@ uv run --group docs sphinx-build -b html docs/source docs/build
 ## Development
 
 ```bash
-git clone https://github.com/thorn-lab/coronavirus_structural_task_force
-cd coronavirus_structural_task_force
+git clone https://github.com/jnt18/task-force-validation-pipeliner
+cd task-force-validation-pipeliner
 uv sync          # tfvp with all extras, pytest and Jupyter
 uv run pytest
 ```

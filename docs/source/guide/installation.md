@@ -1,7 +1,7 @@
 # Installation
 
 ```bash
-pip install "tfvp @ git+https://github.com/thorn-lab/coronavirus_structural_task_force"
+pip install "tfvp @ git+https://github.com/jnt18/task-force-validation-pipeliner"
 ```
 
 This is enough to search, download, keep the database, write the entries'
@@ -10,7 +10,7 @@ READMEs and the website table, and run the validation steps `pdb_redo` and
 servalcat, BioTEMPy and their numeric libraries, about 0.4 GB):
 
 ```bash
-pip install "tfvp[validate] @ git+https://github.com/thorn-lab/coronavirus_structural_task_force"
+pip install "tfvp[validate] @ git+https://github.com/jnt18/task-force-validation-pipeliner"
 ```
 
 Some of them also need data or Docker images that pip cannot install. Set

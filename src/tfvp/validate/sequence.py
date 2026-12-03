@@ -11,6 +11,9 @@ validated again, and per polymer entity of the mmCIF model:
   reference's numbering (e.g. ``N501Y``).
 - **Deposited vs modelled**: per chain, the deposited residues without
   coordinates, as ranges of the entity's sequence numbering.
+- **Glycans**: the asparagines with an N-linked glycan in the model, in the
+  reference's numbering where the entity aligns with a reference (used by
+  the protein folders' pages, see ``tfvp.Database.write_protein_folders``).
 
 Chains come from the model itself (each residue's entity), not from entity
 numbers turned into chain letters as before.
@@ -52,6 +55,7 @@ class SequenceStep(ValidationStep):
     """
 
     name = "sequence"
+    version = 2  # 2: glycosylated asparagines
     metrics = {
         "identity": Metric("Lowest sequence identity of an entity to its reference", better="higher", unit="%"),
         "mutations": Metric("Residues that differ from the reference sequences"),
@@ -79,6 +83,7 @@ class SequenceStep(ValidationStep):
         entities = [e for e in structure.entities
                     if e.entity_type == gemmi.EntityType.Polymer and e.full_sequence]
         references = self._references(entry, [e.name for e in entities])
+        glycans = glycosylated(structure)
         results = []
         for entity in entities:
             deposited = _one_letter(entity.full_sequence)
@@ -89,6 +94,11 @@ class SequenceStep(ValidationStep):
             candidates = references.get(f"{entry.pdb_id.lower()}_{entity.name}", [])
             if candidates and entity.polymer_type in (gemmi.PolymerType.PeptideL, gemmi.PolymerType.PeptideD):
                 result.update(align_reference(deposited, candidates))
+            positions = sorted(glycans.get(entity.name, set()))
+            if positions:
+                result["glycans_deposited"] = positions
+                if "mapping" in result:
+                    result["glycans"] = sorted({result["mapping"][p] for p in positions if p in result["mapping"]})
             result["deposited"] = deposited
             results.append(result)
         entry.validation_dir.mkdir(parents=True, exist_ok=True)
@@ -108,7 +118,7 @@ class SequenceStep(ValidationStep):
         return entry.context.references(values, attribute)
 
     def summarize(self, entry: Entry, result: list[dict]) -> dict:
-        entities = [{key: value for key, value in e.items() if key not in ("deposited", "alignment")}
+        entities = [{key: value for key, value in e.items() if key not in ("deposited", "alignment", "mapping")}
                     for e in result]
         for e in entities:
             e["unmodelled"] = {chain: ranges(missing) for chain, missing in e["unmodelled"].items()}
@@ -122,6 +132,36 @@ class SequenceStep(ValidationStep):
                 "mutations" in e for e in entities) else None,
             "unmodelled": round(100 * unmodelled / residues, 2) if residues else None,
         }
+
+
+def glycosylated(structure) -> dict[str, set[int]]:
+    """Asparagines with an N-linked glycan in a model.
+
+    Args:
+        structure: A gemmi structure read from mmCIF.
+
+    Returns:
+        ``{entity name: {residue number in the deposited sequence}}``: the
+        asparagines whose ND2 is covalently linked to a residue that is not
+        an amino acid, in any chain.
+    """
+    import gemmi
+
+    found: dict[str, set[int]] = {}
+    for connection in structure.connections:
+        if connection.type != gemmi.ConnectionType.Covale:
+            continue
+        for asparagine, other in ((connection.partner1, connection.partner2),
+                                  (connection.partner2, connection.partner1)):
+            if asparagine.res_id.name != "ASN" or asparagine.atom_name != "ND2":
+                continue
+            info = gemmi.find_tabulated_residue(other.res_id.name)
+            if info is not None and (info.is_amino_acid() or info.is_water()):
+                continue
+            residue = structure[0].find_cra(asparagine).residue
+            if residue is not None and residue.label_seq is not None:
+                found.setdefault(residue.entity_id, set()).add(residue.label_seq)
+    return found
 
 
 def _one_letter(residues) -> str:
@@ -147,10 +187,12 @@ def align_reference(sequence: str, candidates: list[dict]) -> dict:
         candidates: ``[{"name", "sequence", "start"}]``.
 
     Returns:
-        ``{"reference", "reference_start", "reference_end", "identity",
-        "aligned", "mutations", "alignment"}``: identity in % of the aligned
-        residues, mutations as ``"N501Y"`` in the reference's numbering
-        (unknown residues are not counted), and the alignment as text.
+        ``{"reference", "reference_id", "reference_start", "reference_end",
+        "identity", "aligned", "mutations", "alignment", "mapping"}``:
+        identity in % of the aligned residues, mutations as ``"N501Y"`` in
+        the reference's numbering (unknown residues are not counted), the
+        alignment as text, and ``{position in sequence: position in
+        reference}`` (both 1-based, reference numbering) for aligned residues.
     """
     aligner = _aligner()
     best = None
@@ -165,10 +207,12 @@ def align_reference(sequence: str, candidates: list[dict]) -> dict:
         return {}
     alignment, candidate, reference = best
     aligned = identical = 0
-    mutations = []
+    mutations, mapping = [], {}
     for (r_start, r_end), (s_start, _) in zip(*alignment.aligned):
+        r_start, r_end, s_start = int(r_start), int(r_end), int(s_start)
         for offset in range(r_end - r_start):
             ours, theirs = reference[r_start + offset], sequence[s_start + offset]
+            mapping[s_start + offset + 1] = candidate["start"] + r_start + offset
             aligned += 1
             if ours == theirs:
                 identical += 1
@@ -177,12 +221,14 @@ def align_reference(sequence: str, candidates: list[dict]) -> dict:
     blocks = alignment.aligned[0]
     return {
         "reference": candidate["name"],
+        "reference_id": candidate.get("id"),
         "reference_start": candidate["start"] + int(blocks[0][0]) if len(blocks) else None,
         "reference_end": candidate["start"] + int(blocks[-1][1]) - 1 if len(blocks) else None,
         "identity": round(100 * identical / aligned, 2) if aligned else None,
         "aligned": aligned,
         "mutations": mutations,
         "alignment": format(alignment),
+        "mapping": mapping,
     }
 
 
@@ -227,6 +273,10 @@ def render_report(pdb_id: str, entities: list[dict]) -> str:
                       entity["alignment"].rstrip(), ""]
         else:
             lines += [f">Entity {entity['entity']} (chains {chains}): no reference sequence", entity["deposited"], ""]
+        if entity.get("glycans_deposited"):
+            numbered = (", ".join(f"N{p}" for p in entity["glycans"]) + " (reference numbering)"
+                        if "glycans" in entity else ", ".join(f"N{p}" for p in entity["glycans_deposited"]))
+            lines.append(f"N-linked glycans modelled at: {numbered}")
         for chain, missing in entity["unmodelled"].items():
             lines.append(f">Entity {entity['entity']}, chain {chain}: deposited vs modelled")
             lines.append(f"Unmodelled: {ranges(missing) or 'none'} ({len(missing)} of {entity['length']} residues)")
