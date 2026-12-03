@@ -2,7 +2,7 @@
 
 The original pipeline ran AUSPEX and Haruspex as locally installed programs.
 Here each runs from a Docker image (built by ``tfvp.build_containers``)
-that is started once per ``Project.update`` run and reused through
+that is started once per ``Database.update`` run and reused through
 ``docker exec`` for every entry:
 
 * the image is started idle (``--entrypoint sleep infinity``);

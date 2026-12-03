@@ -1,4 +1,4 @@
-# X-ray and geometry validation: differences from the original
+# `tfvp.validate.phenix_replication`: X-ray and geometry validation
 
 The `xtriage`, `molprobity`, `cablam`, `clashscore`, `reduce` and `charts`
 steps reproduce the original Task Force scripts in
@@ -162,3 +162,61 @@ cctbx's ramalyze classifies with (allowed: 0.0005 general, 0.002 cis-Pro,
 0.001 otherwise). The original repository has no multichart output,
 although `run_molprobity.sh` called `multichart`, so the strip chart
 cannot be compared.
+
+## API
+
+### `tfvp.validate.phenix_replication.xtriage`
+
+```{eval-rst}
+.. automodule:: tfvp.validate.phenix_replication.xtriage
+   :members:
+```
+
+### `tfvp.validate.phenix_replication.cablam`
+
+```{eval-rst}
+.. automodule:: tfvp.validate.phenix_replication.cablam
+   :members:
+```
+
+### `tfvp.validate.phenix_replication.clashscore`
+
+```{eval-rst}
+.. automodule:: tfvp.validate.phenix_replication.clashscore
+   :members:
+```
+
+### `tfvp.validate.phenix_replication.reduce`
+
+```{eval-rst}
+.. automodule:: tfvp.validate.phenix_replication.reduce
+   :members:
+```
+
+### `tfvp.validate.phenix_replication.molprobity`
+
+```{eval-rst}
+.. automodule:: tfvp.validate.phenix_replication.molprobity
+   :members:
+```
+
+### `tfvp.validate.phenix_replication.charts`
+
+```{eval-rst}
+.. automodule:: tfvp.validate.phenix_replication.charts
+   :members:
+```
+
+### `tfvp.validate.phenix_replication.plots`
+
+```{eval-rst}
+.. automodule:: tfvp.validate.phenix_replication.plots
+   :members:
+```
+
+### `tfvp.validate.phenix_replication.fmodel_builder`
+
+```{eval-rst}
+.. automodule:: tfvp.validate.phenix_replication.fmodel_builder
+   :members:
+```

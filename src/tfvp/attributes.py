@@ -1,6 +1,6 @@
-"""Attributes: what a project stores about its entities and entries, from RCSB, UniProt or your own code.
+"""Attributes: what a database stores about its entities and entries, from RCSB, UniProt or your own code.
 
-A project's ``attributes`` map names to attribute objects, and each
+A database's ``attributes`` map names to attribute objects, and each
 attribute is a column: of the ``entity`` table (one value per polymer
 entity; the default level) or of the ``entry`` table (``level = "entry"``).
 A value is a single number or text, or, for an attribute with
@@ -30,17 +30,17 @@ changes, it and the ones after it are computed again.
 
 An attribute class can set ``level = "entry"`` (default ``"entity"``) and
 ``many = True`` (default ``False``). A ``compute`` that also takes a
-``context`` argument gets a ``Context``: the project's RCSB client and a
-cache in the project database for data fetched from elsewhere, so it is
+``context`` argument gets a ``Context``: the database's RCSB client and a
+cache in the database for data fetched from elsewhere, so it is
 fetched once and names stay the same. An optional ``check(context)`` method
-runs when the attribute is added to a project and raises ``ValueError`` if
+runs when the attribute is added to a database and raises ``ValueError`` if
 it cannot work.
 
-The project database records an attribute as its import path plus the arguments
+The database records an attribute as its import path plus the arguments
 returned by its ``settings()`` method (none if it has no such method), so
-``Project.open`` can recreate it. Classes that cannot be imported again
+``Database.open`` can recreate it. Classes that cannot be imported again
 (defined in a notebook cell) are passed again when opening:
-``Project.open(database, attributes={"kind": Antibody()})``.
+``Database.open(database_path, attributes={"kind": Antibody()})``.
 
 Built in:
 
@@ -76,7 +76,7 @@ NOT_ASSIGNED = "not_assigned"
 
 
 class Attribute(Protocol):
-    """What the project needs from an attribute (``compute`` may also take ``context``).
+    """What the database needs from an attribute (``compute`` may also take ``context``).
 
     ``level`` (default ``"entity"``) and ``many`` (default ``False``) are optional.
     """
@@ -201,7 +201,7 @@ class FastaMatch:
 
         Args:
             entities: Entities without a value yet.
-            context: The project context (for the entities' sequences).
+            context: The database context (for the entities' sequences).
 
         Returns:
             Entity ID → protein name, polymer type or ``not_assigned``.
@@ -245,10 +245,10 @@ class FastaMatch:
 
 
 class Cache:
-    """Values a computed attribute fetched before, kept in the project database.
+    """Values a computed attribute fetched before, kept in the database.
 
     Args:
-        store: The project's ``Store``.
+        store: The database's ``Store``.
     """
 
     def __init__(self, store):
@@ -265,11 +265,11 @@ class Cache:
 
 @dataclass(frozen=True)
 class Context:
-    """What the project gives a computed attribute whose ``compute`` takes a ``context`` argument.
+    """What the database gives a computed attribute whose ``compute`` takes a ``context`` argument.
 
     Attributes:
         cache: Values fetched in earlier runs (see ``Cache``).
-        rcsb: The project's ``RcsbClient``.
+        rcsb: The database's ``RcsbClient``.
     """
 
     cache: Cache
@@ -326,7 +326,7 @@ class RcsbAttribute:
 
         Args:
             records: Entities or entries without a value yet.
-            context: The project context.
+            context: The database context.
 
         Returns:
             ``{id: value}``, or ``{id: [values]}`` if ``many`` (``None`` or
@@ -489,14 +489,14 @@ class UniProtMatch:
 
     No setup needed: RCSB records which UniProt entry each entity comes from
     and which of its residues it covers. Only the UniProt entries the
-    project's entities point to are downloaded, once, and kept in the
+    database's entities point to are downloaded, once, and kept in the
     database. Polyproteins are split into their mature products ("Chain"
     features), so SARS-CoV-2 nsp1 to nsp16 get their own names, such as
     "3C-like proteinase nsp5", although all come from ORF1ab. Other proteins
     get UniProt's protein name, e.g. "Angiotensin-converting enzyme 2".
 
     Entities RCSB has not mapped (yet) are aligned locally (BLOSUM62) with
-    the UniProt entries already known to the project; the rest (antibodies,
+    the UniProt entries already known to the database; the rest (antibodies,
     designed proteins) get ``unmatched``. Other polymers get their polymer
     type (``rna``, ``dna``).
 
@@ -539,7 +539,7 @@ class UniProtMatch:
 
         Args:
             accessions: Accessions that are needed.
-            context: The project context.
+            context: The database context.
 
         Returns:
             ``{accession: Reference}`` of everything known, oldest first.
@@ -561,7 +561,7 @@ class UniProtMatch:
 
         Args:
             entities: Entities without a value yet.
-            context: The project context (RCSB's UniProt mappings and the
+            context: The database context (RCSB's UniProt mappings and the
                 entities' sequences come from ``context.rcsb``).
 
         Returns:

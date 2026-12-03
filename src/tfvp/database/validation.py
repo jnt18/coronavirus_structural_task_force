@@ -77,7 +77,7 @@ class ValidationMixin:
 
     def _validator(self, classes: dict[str, type], stack: ExitStack, step_options: Mapping, readme: bool) -> dict:
         """Step objects for a run, sharing one container per Docker-based tool."""
-        from tfvp.project.readme import Readme
+        from tfvp.database.readme import Readme
         from tfvp.validate.docker_service import ContainerService
         from tfvp.validate.orchestrator import CONTAINERS, VALIDATION_STEP_CLASSES
 
@@ -128,7 +128,7 @@ class ValidationMixin:
     def reindex(self) -> dict:
         """Rebuild the database's file and validation records from the entry folders.
 
-        Use it after copying entry folders into a new project, or after the
+        Use it after copying entry folders into a new database, or after the
         database was lost or out of step. Complete files of the current
         revision are recorded as downloaded; results in each entry's
         ``validation/validation_summary.json`` are recorded for steps the

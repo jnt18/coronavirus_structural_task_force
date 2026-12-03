@@ -6,7 +6,7 @@ existing hydrogens are discarded and rebuilt, histidine protonation states
 are optimised, and Asn/Gln/His side chains are not flipped (legacy
 ``reduce -oh -his -flip -keep -allalt -pen9999``). Current cctbx uses
 Reduce2/Probe2 instead of the legacy programs; see
-docs/source/validate/phenix_replication.md for how the numbers compare.
+docs/source/tfvp/validate/phenix_replication.md for how the numbers compare.
 """
 
 import contextlib

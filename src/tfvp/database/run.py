@@ -9,8 +9,8 @@ from datetime import date
 from tqdm.auto import tqdm
 
 from tfvp.fetch import FILE_TYPES
-from tfvp.project.definition import ALL_STEPS, NO_OPTIONS
-from tfvp.project.search import _date_text
+from tfvp.database.definition import ALL_STEPS, NO_OPTIONS
+from tfvp.database.search import _date_text
 
 
 class RunMixin:
@@ -19,10 +19,10 @@ class RunMixin:
     def update(self, start: str | date = "last_update", end: str | date = "today",
                queries: Sequence[str] | str = "all", entries: Sequence[str] | str = "all",
                file_types: Sequence[str] = FILE_TYPES, steps: Sequence = ALL_STEPS,
-               step_options: Mapping[str, dict] = NO_OPTIONS, search: bool = True, download: bool = True,
-               validate: bool = True, keep_files: bool = True, readme: bool | str = True, connections: int = 20,
+               step_options: Mapping[str, dict] = NO_OPTIONS, search: bool = True, download: bool = False,
+               validate: bool = False, keep_files: bool = True, readme: bool | str = True, connections: int = 20,
                prefetch: int = 2, force: bool = False, retry_failed: bool = False) -> dict:
-        """Search, then per entry download its files and validate them.
+        """Search, and optionally per entry download its files and validate them.
 
         The search comes first and is complete before anything is
         downloaded: every query is searched in batched requests, then the
@@ -33,10 +33,11 @@ class RunMixin:
         interrupted run is finished by the next, and adding a file type or a
         step is running again with it included.
 
-        Each stage can be switched off: ``update(download=False,
-        validate=False)`` only searches, so you can look at
-        ``project.entries()`` before downloading anything;
-        ``update(search=False)`` then downloads and validates what was found.
+        By default ``update()`` only searches, so you can look at
+        ``db.entries()`` before downloading anything; ``update(search=False,
+        download=True, validate=True)`` then downloads and validates what was
+        found. Downloading and validating need a data root (see
+        ``Database.open``).
 
         Args:
             start: ``"last_update"`` (the last day each query was searched up
@@ -53,9 +54,11 @@ class RunMixin:
             search: Search RCSB for entries released or revised between
                 ``start`` and ``end``, fetch their attributes and assign
                 folders. ``False`` works on the entries already found.
-            download: Download the files entries need. ``False`` only
-                validates files already downloaded.
-            validate: Validate. ``False`` only searches and/or downloads.
+            download: Download the files entries need. ``False`` (the
+                default) downloads nothing; with ``validate``, only files
+                already downloaded are validated.
+            validate: Run the validation ``steps``. ``False`` (the default)
+                only searches and/or downloads.
             keep_files: Keep the downloaded input files. ``False`` deletes
                 the files this run downloaded once the entry is validated
                 (validation outputs are always kept), so only a few entries'
@@ -65,8 +68,7 @@ class RunMixin:
                 in this run. ``"all"``: also rewrite the README of every other
                 entry with a folder (e.g. after adding an attribute, since
                 the Overview lists them); ``update(search=False,
-                download=False, validate=False, readme="all")`` does only
-                that. ``False``: write none.
+                readme="all")`` does only that. ``False``: write none.
             connections: Concurrent downloads.
             prefetch: Entries downloaded ahead of the one being validated.
             force: Re-run the steps even if they are up to date.
@@ -79,11 +81,15 @@ class RunMixin:
             ValueError: If there is nothing to do (``search``, ``download``
                 and ``validate`` all off, and ``readme`` not ``"all"``), or
                 for ``download=True, validate=False, keep_files=False``.
+            MissingDataRoot: If downloading, validating or ``readme="all"``
+                is asked for and the database has no data root.
         """
         if readme not in (True, False, "all"):
             raise ValueError(f"readme is True, False or 'all', not {readme!r}")
         if not (search or download or validate or readme == "all"):
             raise ValueError("Nothing to do: search, download and validate are all False")
+        if download or validate or readme == "all":
+            self.data_root  # noqa: B018 - raises MissingDataRoot before any work is done
         if download and not (validate or keep_files):
             raise ValueError("validate=False with keep_files=False would delete what it downloads")
         classes = self._runnable(self._resolve_steps(steps)) if validate else {}
@@ -162,7 +168,7 @@ class RunMixin:
 
     def _write_readmes(self, entries, classes: dict, skip: set[str]) -> int:
         """Rewrite the README of every entry with a folder, except ``skip``; returns how many."""
-        from tfvp.project.readme import Readme
+        from tfvp.database.readme import Readme
         from tfvp.validate.orchestrator import VALIDATION_STEP_CLASSES
 
         writer = Readme(step_classes={**VALIDATION_STEP_CLASSES, **classes})

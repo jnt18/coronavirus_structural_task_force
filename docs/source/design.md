@@ -1,10 +1,10 @@
-# Design: projects, the database and the user interface
+# Design: the database, its definition and the user interface
 
-Status: steps 1 to 8 of the order of work are implemented (`tfvp.project`,
+Status: steps 1 to 8 of the order of work are implemented (`tfvp.database`,
 `tfvp.store`, `tfvp.rcsb`, `tfvp.attributes`, `tfvp.layout`, `tfvp.fetch`,
 `tfvp.settings`, `tfvp.install`); step 9 is a proposal. There is no command
-line: a project is used from Python, and a scheduled job is a short script
-that opens the project and calls `update()`. Backward compatibility with the
+line: a database is used from Python, and a scheduled job is a short script
+that opens the database and calls `update()`. Backward compatibility with the
 pickled DataFrames and the original `stats.db` is not a goal.
 
 ## Goals
@@ -25,7 +25,7 @@ pickled DataFrames and the original `stats.db` is not a goal.
 
 | Concept | What it is | Default | How to change it |
 |---|---|---|---|
-| Project | A database (`*.sqlite`), which holds the definition, and a data root for the downloads | Created by `Project(database, data_root=, queries=)`; reopened by `Project.open(database)` | Define again with `Project(...)` |
+| Database | An SQLite file (`*.sqlite`, or in memory), which holds the definition, and a data root for the downloads | Created by `Database(database_path, queries=)`; reopened by `Database.open(database_path)`, which also sets the data root before the first download | Define again with `Database(...)` |
 | Query | An rcsb-api search query or Search API JSON, with a name; stored in the database as JSON | None; at least one is required | Add any time; change or remove with `accept_changes` |
 | Attributes | Values stored per entity, each from an attribute class (`UniProtMatch`, `RcsbAttribute`, `FastaMatch`, your own) | `protein` = `UniProtMatch()` | `{name: object}`; add any time |
 | Layout | Path template for an entry's folder | `{query}/{protein}/{entry}` | Any template over attributes and entry fields |
@@ -33,7 +33,7 @@ pickled DataFrames and the original `stats.db` is not a goal.
 | Step | One validation (a `ValidationStep`) that declares its metrics | All built-in steps whose tools are installed | Choose steps, pass options, or add your own class |
 | Output | The database, plus fixed formats | README per entry (written by `update`), the website table (`website()`) | Anything else: `sql()`, `entries()`, `metrics()` as DataFrames |
 
-Custom classes are passed to `Project` as objects, so extending the
+Custom classes are passed to `Database` as objects, so extending the
 pipeline never means editing `tfvp`.
 
 ## Queries
@@ -41,7 +41,7 @@ pipeline never means editing `tfvp`.
 A query is an rcsb-api search query (`AttributeQuery(...) & TextQuery(...)`),
 or the JSON rcsb.org shows under "Search API" (a file or a dict). Both are the
 same thing underneath: rcsb-api's `to_dict()` gives the Search API's JSON node.
-That node is what the database stores (`query` table), so reopening a project
+That node is what the database stores (`query` table), so reopening a database
 needs neither the Python code nor the file that defined the query.
 
 Searches run through rcsb-api (paging, retries, rate limits). A stored node
@@ -54,12 +54,12 @@ the date window:
   `results_content_type`.
 
 Originally queries were JSON files only: that is what rcsb.org's query
-builder exports, it is plain data that a project file could reference, and
+builder exports, it is plain data that a database file could reference, and
 it kept `tfvp` independent of rcsb-api's object model. With the definition
 in the database, the JSON is still the stored form, but users can write
 queries in Python with rcsb-api instead of copying files.
 
-Queries can be added after the project is created. Each query records the
+Queries can be added after the database is created. Each query records the
 date ranges it has been searched for (`coverage` table). Entries matching
 several queries are stored once and linked to each query. If a query
 changes, its coverage is reset and it is searched again from the beginning.
@@ -95,7 +95,7 @@ become rcsb-api queries that ship with the package.
 
 ## Attributes and layout
 
-Attributes are what the project knows about its entries beyond what tfvp
+Attributes are what the database knows about its entries beyond what tfvp
 itself needs, and what names things. Attributes are part of the definition,
 so each one is a column: an `"entity"` attribute a column of the `entity`
 table (a value per polymer entity), an `"entry"` attribute a column of the
@@ -119,7 +119,7 @@ recalculated values compare in one place. The layout turns an entry's
 attributes and fields into a path.
 
 Every attribute is an object with `compute(records[, context])`, so each
-source of values is its own class, and the project treats them all the
+source of values is its own class, and the database treats them all the
 same. Attributes are computed in definition order, and each record carries
 the values of the attributes before it (an entity sees its entry's
 entry-level values, an entry the union of its entities' values), so rules
@@ -150,7 +150,7 @@ reordering, which is a structural change.
 
 `UniProtMatch` needs no configuration. RCSB already maps each entity to a
 UniProt entry and the residues it covers (`rcsb_polymer_entity_align`), so
-only the UniProt entries the project's entities point to are fetched; the
+only the UniProt entries the database's entities point to are fetched; the
 "proteome" builds itself from the queries.
 
 - **Split proteins.** Proteins cut into separate products (polyproteins:
@@ -198,7 +198,7 @@ class ClashscoreStep(ValidationStep):
 `summarize()` keeps returning a dict. The values named in `metrics` (or
 computed from the dict by a `Metric`'s `extract`) are also written to the
 `metric` table, so the numbers from the paper can be compared across all
-entries without parsing JSON; `Project.metrics()` returns them as one wide
+entries without parsing JSON; `Database.metrics()` returns them as one wide
 table. Results already in the database get numbers when metric definitions
 change, without re-running anything. A step that cannot run (no `chem_data`,
 no Docker image) is reported once per run and left out; `status()` shows why.
@@ -214,9 +214,9 @@ A step is re-run for an entry when:
 
 The per-entry `validation/` folders, including `validation_summary.json`,
 are always kept: they are the verifiable source of every number in the
-database. `Project.reindex()` rebuilds the database's records from them (and
+database. `Database.reindex()` rebuilds the database's records from them (and
 records complete downloaded files), for example after copying folders into a
-new project.
+new database.
 
 ## One way to run
 
@@ -258,62 +258,67 @@ the default views and from new validation runs.
 
 ### Python
 
-The **definition** (what the project contains and where it goes) is given
-to `Project` and stored in the database (`meta` and `query` tables), with
-the data root relative to the database file. There is no separate project
+The **definition** (what the database contains and where it goes) is given
+to `Database` and stored in its SQLite file (`meta` and `query` tables),
+with the data root relative to the file. There is no separate project
 file: the first time, the database path comes with the definition; after
-that, `Project.open(database)` is enough. **Run options** (file types,
+that, `Database.open(database_path)` is enough. The data root is needed
+only to download and validate, so it can come later, with
+`Database.open(database_path, data_root=...)`. **Run options** (file types,
 validation steps, step options) are arguments of `update`, so adding a step
 later is just running again with it. All defaults are explicit values, not
 `None`. Custom classes are passed as objects and stored as import path plus
-settings. The Coronavirus Structural Task Force setup:
+settings. The Coronavirus Structural Task Force setup (also `tfvp.presets.covid()`):
 
 ```python
 import tfvp
 from tfvp.attributes import FastaMatch
+from tfvp.presets import FASTA_DIR
 from rcsbapi.search import AttributeQuery
 
-def taxon(taxonomy_id):
-    return AttributeQuery("rcsb_entity_source_organism.taxonomy_lineage.id", "exact_match", taxonomy_id)
+lineage = "rcsb_entity_source_organism.taxonomy_lineage.name"
+sars2 = AttributeQuery(lineage, "exact_match", "Severe acute respiratory syndrome coronavirus 2")
+sars = AttributeQuery(lineage, "exact_match", "Severe acute respiratory syndrome-related coronavirus") & ~sars2
 
-project = tfvp.Project(
+db = tfvp.Database(
     "data/tfvp.sqlite", data_root="data",
-    queries={"sars-cov": taxon("694009"), "sars-cov-2": taxon("2697049")},
-    attributes={"protein": FastaMatch(["fasta/seq_SARS-CoV.fasta", "fasta/seq_SARS-CoV-2.fasta"])},
+    queries={"SARS-CoV": sars, "SARS-CoV-2": sars2},
+    attributes={"protein": FastaMatch([FASTA_DIR / "SARS-CoV.fasta", FASTA_DIR / "SARS-CoV-2.fasta"])},
     layout="pdb/{protein}/{query}/{entry}",
-)                                                 # prints when it creates the database
-project = tfvp.Project.open("data/tfvp.sqlite")   # later sessions; fails if the file is missing
+)                                             # prints when it creates the database
+db = tfvp.Database.open("data/tfvp.sqlite")   # later sessions; fails if the file is missing
 
 steps = ["pdb_redo", "xtriage", "molprobity", "cablam", "clashscore", "em_map_fit", "auspex", "haruspex"]
-project.update(start="beginning", steps=steps, step_options={"em_map_fit": {"timeout": 7200}})
-project.update(steps=steps)                       # weekly: start="last_update"
-project.update(steps=[*steps, "checkmymetal"], search=False, download=False)   # a new step on the files there are
+run = dict(download=True, validate=True, steps=steps)
+db.update(start="beginning", **run, step_options={"em_map_fit": {"timeout": 7200}})
+db.update(**run)                              # weekly: start="last_update"
+db.update(search=False, validate=True, steps=[*steps, "checkmymetal"])   # a new step on the files there are
 
-project.entries()                                 # polars DataFrame, one row per entry
-project.status(steps)                             # counts per step: done / to do / failed
-project.metrics(["clashscore.clashscore", "deposited.r_free"])   # wide table, one row per entry
-project.website("site/stats.db")                  # the insidecorona.net table (also returned)
-project.sql("SELECT id, title FROM entry")        # anything else
+db.entries()                                 # polars DataFrame, one row per entry
+db.status(steps)                             # counts per step: done / to do / failed
+db.metrics(["clashscore.clashscore", "deposited.r_free"])   # wide table, one row per entry
+db.website("site/stats.db")                  # the insidecorona.net table (also returned)
+db.sql("SELECT id, title FROM entry")        # anything else
 ```
 
 `start` is `"last_update"` (default), `"beginning"` or a date;
 `"last_update"` is an error for a query never searched, so a new query is
 started deliberately (`update(start="beginning", queries=["new"])`).
 
-`Project.open(database, ...)` adds what is passed to the stored definition
+`Database.open(database_path, ...)` adds what is passed to the stored definition
 (new names added, stored names replaced, `layout`/`data_root` replaced), so
-adding a query does not mean repeating every other one; `Project(...)`
+adding a query does not mean repeating every other one; `Database(...)`
 gives the full definition, which is how something is removed. Either way,
 the result is compared with what the database holds. Additions (a query, an attribute) apply; changing or
 removing a query or attribute, reordering attributes, or changing the layout or data root raises
 `SettingsChanged`, listing the changes, unless `accept_changes=True` is
-passed. `Store` only records; the comparison is done by `Project` and
+passed. `Store` only records; the comparison is done by `Database` and
 `tfvp.settings`.
 
 A computed attribute is saved as its import path plus the arguments from
-its `settings()` method and is recreated by `Project.open`; if that fails
+its `settings()` method and is recreated by `Database.open`; if that fails
 (for example a class defined in a notebook), it is passed when opening,
-`Project.open(database, attributes={"kind": Antibody()})`.
+`Database.open(database_path, attributes={"kind": Antibody()})`.
 
 Attribute values are computed once per entity or entry: for new ones, those
 of revised entries, and all of them when an attribute (or one before it) is
@@ -336,11 +341,11 @@ The stages of the search are also methods (`select`, `fetch_attributes`,
 There is no general export: `entries()`, `metrics()` and `sql()` return
 DataFrames, which write themselves. The one fixed format is the table of
 insidecorona.net/our-database, so it has its own method:
-`project.website(path="", **sources)` returns it (the columns of the
+`db.website(path="", **sources)` returns it (the columns of the
 original `stats` table, each filled from an entry field, `query`, an
 attribute or a metric; R values default to the deposited ones, as on the
 site) and with a path writes it as SQLite (`stats` table) or JSON. Each
-entry's `README.md` is written by `update()` (`tfvp.project.readme`) for
+entry's `README.md` is written by `update()` (`tfvp.database.readme`) for
 every entry it validates; `readme="all"` rewrites the others too.
 
 ## Database schema
@@ -375,11 +380,11 @@ through numbered migrations.
 
 Inside `tfvp`, stages talk to the database and pass plain Python objects.
 DataFrames only appear in what users get back: the views (`entries()`,
-`metrics()`, `status()`) and `project.sql(...)`, which reads a table or
-combines several (`project.tables()` lists their names).
+`metrics()`, `status()`) and `db.sql(...)`, which reads a table or
+combines several (`db.tables()` lists their names).
 SQL is the way to join tables, rather than a DataFrame API of tfvp's own;
 pandas users read the same SQL with `pandas.read_sql_query` on
-`project.database`.
+`db.database_path`.
 They are polars DataFrames: polars avoids pandas' date handling and is
 stricter about types, and `.to_pandas()` remains one call away. At about
 10,000 entries the choice makes no difference to speed; the time goes to
@@ -387,26 +392,26 @@ RCSB, downloads and the validators.
 
 ## Order of work
 
-1. **Done.** Database layer and `Project` (schema, migrations, query
+1. **Done.** Storage layer and `Project`, now `Database` (schema, migrations, query
    coverage), with select, attributes (from RCSB and computed, e.g.
    `FastaMatch`), layout, fetch, `update()`, `entries()` and `status()` (folders move when the layout or
    an attribute changes). Validation reuses `tfvp.validate`'s steps; a step's
    optional `version` attribute (default 1) already triggers re-runs.
 2. **Done.** Validation scheduling: `version`, `metrics` and
    `missing_requirements` on each step, the `metric` table and
-   `Project.metrics()`, custom step classes in `steps`, skipping (and
+   `Database.metrics()`, custom step classes in `steps`, skipping (and
    reporting) steps whose tools are not installed, `reindex()`, and
    recording complete files left by interrupted downloads.
 3. **Done.** A `UniProtMatch` computed attribute.
 4. **Done.** Command line, exporters (`readme` moved here from the
    validation steps; `website`, `table`).
-5. **Done.** One run method, `update(download, validate, keep_files)`; the
+5. **Done.** One run method, `update(search, download, validate, keep_files)`; the
    definition in the database instead of a project file; rcsb-api for
    queries and data API requests.
-6. **Done.** Tables and SQL (`project.tables()`, `project.sql`), `config()`,
-   `Project` split into the `tfvp/project/` package, command line removed.
+6. **Done.** Tables and SQL (`db.tables()`, `db.sql`), `config()`,
+   `Database` split into the `tfvp/database/` package, command line removed.
 7. **Done.** Attributes as columns (typed single values, lists only for
-   `many`), deposited numbers as metrics, `Project.open` adding to the
+   `many`), deposited numbers as metrics, `Database.open` adding to the
    definition, `website()` instead of exports.
 8. **Done.** Installable with pip: core dependencies only for searching,
    downloading and the database; the extras `validate` (cctbx-base instead
@@ -414,9 +419,12 @@ RCSB, downloads and the validators.
    only inside the steps; the setup scripts became `tfvp.install_chem_data`
    and `tfvp.build_containers`, with the Dockerfiles in the package; the old
    `update/` pipeline and `run_pipeline` removed.
-9. **Partly done.** `tfvp.presets` ships the Coronavirus Structural Task
-   Force's queries, attributes, FASTA files and folder layout; projects can
-   live in memory (`Project()` without a database, `save()`), and
+9. **Partly done.** `Project` renamed `Database` (`database_path`); the
+   data root is needed only to download and validate; `update()` only
+   searches unless `download`/`validate` are set. The presets
+   `tfvp.presets.covid()` and `influenza()` are the task force's
+   definitions with their FASTA files; databases can live in memory
+   (`Database()` without a file, `save()`), and
    `remove_chem_data`/`remove_containers` undo the setup. Still to do: the
    weekly reports, sequence alignment and RMSD of the old pipeline, and
    retiring the remaining scripts and pickles.

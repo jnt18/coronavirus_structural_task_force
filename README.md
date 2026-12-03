@@ -1,104 +1,109 @@
-![logo](https://github.com/thorn-lab/coronavirus_structural_task_force/blob/master/outreach/new_banner.png)
+# Task Force Validation Pipeliner
 
-# CORONAVIRUS STRUCTURAL TASKFORCE
+Validate every PDB entry that matches your RCSB searches, and keep the results up to date.
 
-A global public resource for the structures from beta-coronavirus with a focus on SARS-CoV and SARS-CoV-2.
+`tfvp` rests entirely on the work of the
+[Coronavirus Structural Task Force](https://github.com/thorn-lab/coronavirus_structural_task_force):
+its curated structures, its validation pipeline and its website. `tfvp`
+turns that pipeline into a Python package.
 
 ## What is this?
 
-This repository is a global public resource for the structures from beta-coronavirus with a focus on SARS-CoV and SARS-CoV-2.
-You can find here:
-* The original files for 19 of the 28 proteins in SARS-CoV and SARS-CoV-2, over 300 different structures.
-* Re-refined structures from different contributors(*)
-* Validation statistics for these and the original structural models
-* Diagnostic data for the quality of the experimental data
+`tfvp` searches the PDB with your RCSB queries, names and sorts what it
+finds, downloads the files and validates every structure, as the
+Coronavirus Structural Task Force did for SARS-CoV and SARS-CoV-2
+([Croll et al. 2021](https://doi.org/10.1038/s41594-021-00593-7)). It works
+for any organism, any folder layout and any set of validation steps:
 
-(*) Please be aware that while there is potential to improve some structures, this is not meant as criticism of the great achievements of the research groups who were able to initially elucidate these structures. It merely reflects on the potential to push our methods to their limit.
+* **Search:** rcsb-api queries, or the JSON from rcsb.org's Advanced Search,
+  run in batches for any date range; later runs continue where the last
+  one ended.
+* **Names and folders:** each polymer entity is named after its UniProt
+  protein or your own reference sequences, and stored with any other RCSB
+  field you choose. A folder template such as `pdb/{protein}/{query}/{entry}`
+  places every entry.
+* **Validation:** the task force's checks with open-source tools: xtriage,
+  MolProbity, clashscore, CaBLAM and Ramachandran charts (cctbx), PDB-REDO,
+  AUSPEX and Haruspex (Docker), model-map fit for cryo-EM (servalcat,
+  BioTEMPy) and CheckMyMetal. Your own steps plug in as Python classes.
+* **Results:** everything is recorded in one SQLite file, read as polars
+  DataFrames or with SQL, with a `README.md` per entry and the
+  insidecorona.net table.
+
+Runs can be interrupted and resumed; only new or revised entries, missing
+files and missing results are processed.
 
 ## Why?
 
-We are methods developers in structural biology. During this time of crisis, we decided to put our brains to where our hearts are. We hope this can make a (small) difference for the cure of COVID-19.
+During the COVID-19 pandemic, the Coronavirus Structural Task Force
+collected, validated and improved every SARS-CoV and SARS-CoV-2 structure in
+the PDB, week after week, with a pipeline of scripts written for those two
+viruses. `tfvp` makes that pipeline reusable, so that the next virus, or
+any other set of structures, can be followed the same way from the first
+week on.
 
-## Download for non-git users
+## Installation
 
-This is a project in progress. While we strongly suggest users to work with Git so that they can synchronize with us conveniently, there is also a possibility to fetch the most recent update as a zip package by clicking the Green Button "Clone or download" and "Download Zip". If you only want a part of the data (for example a certain PDB entry or a certain file type from all PDB entries), then you download the python script [git_fetch.py](https://github.com/thorn-lab/coronavirus_structural_task_force/raw/master/utils/git_fetch.py). You need a working python to use it, and it works like this from your command line:<br>
-Usage:<br>
-```python git_fetch.py -A kw1,kw2 [-P prefix_dir]```
-<br><br>
-Examples:<br>
-Download all txt files in 6vww entry: ```python git_fetch.py -A 6vww,txt```
-<br>
-Download all reflection files for all PDB entries to /home/user: ```python git_fetch.py -A -sf.mtz -P /home/user```
-<br>
-Download all data in the methyltransferase subdirectory: ```python git_fetch.py -A methyltransferase```
+`tfvp` needs Python 3.10 or newer:
 
-## Total number of COVID structures by experimental methods
+```bash
+pip install "tfvp[validate] @ git+https://github.com/thorn-lab/coronavirus_structural_task_force"
+```
 
-X-ray Crystallography: 1910
-<br>
-3D Electron Microscopy: 956
-<br>
-Solution NMR: 41
-<br>
-Solid-State NMR: 2
-<br>
-Joint X-ray and Neutron Diffraction: 7
+Without `[validate]` you get searching, downloading and the database, and
+only the validation steps that need no local tools. Some steps also need
+reference data or Docker images; `tfvp` sets them up after asking, and
+removes them again:
 
-## Folder stucture 
+```python
+import tfvp
 
-In each folder, is a file **directory_info.txt**. It contains information on the file formats used in this directory, and where they came from.
+tfvp.install_chem_data()                            # cctbx reference data: 1.1 GB
+tfvp.build_containers(auspex=True, haruspex="cpu")  # AUSPEX and Haruspex: ~4.5 GB
+tfvp.remove_chem_data(); tfvp.remove_containers()   # to undo both
+```
 
-You can find the structures in a folder named like this: `pdb/3c_like_proteinase/SARS-CoV-2/5re5`<br>
-Following the scheme: `pdb/protein name/virus name/pdbid`<br><br>
+## Usage
 
-We do not host Cryo-EM maps, as they are too large. Please download these maps from EMDB@EMBL_EBI: https://www.ebi.ac.uk/pdbe/emdb/<br>
+```python
+import tfvp
+from rcsbapi.search import AttributeQuery
 
-In each `pdbid/` directory, there may one or several of the following subfolders:<br>
+h3n2 = AttributeQuery("rcsb_entity_source_organism.taxonomy_lineage.name", "exact_match", "H3N2")
+db = tfvp.Database("influenza.sqlite", queries={"H3N2": h3n2},
+                   layout="pdb/{protein}/{query}/{entry}")
+db.update(start="2026-10-28", end="2026-11-25")   # search
+db.entries()                                      # what was found, as a polars DataFrame
 
-`validation/`<br>
-This folder contains currently output from [phenix.xtriage](https://www.phenix-online.org/documentation/reference/xtriage.html#how-xtriage-works). Xtriage analyzes diffraction data for Wilson plot adherence, diffraction strength and twinning.
+db = tfvp.Database.open("influenza.sqlite", data_root="data")
+db.update(search=False, download=True, validate=True, steps=["xtriage", "molprobity"])
+db.metrics()                                      # one row per entry, one column per number
+```
 
-`validation/pdb-redo/`<br>
-This folder contains [pdb-redo](https://pdb-redo.eu/) results (including [whatcheck](https://swift.cmbi.umcn.nl/gv/whatcheck/)). PDB-REDO is a procedure to optimise crystallographic structure models, providing algorithms that make a fully automated decision making system for refinement, rebuilding and validation. 
+The task force's own definitions are presets:
+`tfvp.Database("covid.sqlite", **tfvp.presets.covid())`.
 
-`validation/auspex/`<br>
-These are results of the analysis of deposited diffraction data with [AUSPEX](www.auspex.de). AUSPEX can help to detect problems in experimental setup, integration, scaling and conversion from intensities to amplitudes.
+## Documentation
 
-`ccpem/`<br>
-These are manual re-refinements made with the [CCP-EM suite](https://www.ccpem.ac.uk/), done by Agnel Praveen Joseph. Maps were optimized with LocScale, then refined with refmac and Coot and validated with Validation:Model in the CCP-EM interface.
+The documentation in [`docs/`](docs/source) has a tutorial, a page for each
+module of the package with its API, and the design. Build it with:
 
-`isolde/`<br>
-These are manual re-refinements from [ISOLDE](https://isolde.cimr.cam.ac.uk/what-isolde/) in [ChimeraX](https://www.cgl.ucsf.edu/chimerax/), done by Tristan Croll. Structures were energy-minimised, visually checked residue-by-residue and, where necessary, rebuilt. Crystal structures were further refined with [phenix.refine](https://www.phenix-online.org/documentation/reference/refinement.html).
+```bash
+uv run --group docs sphinx-build -b html docs/source docs/build
+```
 
-## Bored? 
-Watch us refine structures! https://www.twitch.tv/taskforcec19
+## Development
 
-## Further resources
-https://www.ebi.ac.uk/pdbe/covid-19<br>
-All available PDB data for SARS-CoV-2 proteins, highlighting small molecule binding sites and protein-protein interactions<br><br>
-https://www-structmed.cimr.cam.ac.uk/COVID19_Open_Structures.html<br>
-The COVID-19 Open Structures initiative enables biologists with unsolved or partly solved structures to elucidate them much quicker in an open-science effort.<br><br>
-https://www.globalphasing.com/buster/wiki/index.cgi?Covid19<br>
-re-processing and re-refinement of several SARS-CoV-2 structures<br><br>
-https://covid-19.bioreproducibility.org/<br>
-A resource providing assessment of the quality of SARS-CoV-2 drug target models, including corrected versions of some of these models<br><br> 
-https://www.diamond.ac.uk/covid-19/for-scientists.html<br>
-Info on Diamond work on main protease; related: https://covid.postera.ai/covid<br><br>
-https://www.ebi.ac.uk/ena/pathogens/covid-19<br>
-Data resources held at EMBL-EBI relating to the COVID-19 outbreak, including sequences of outbreak isolates and records relating to coronavirus biology<br><br>
-http://www.hecbiosim.ac.uk/covid-19<br>
-Links for covid19 related research that falls into biomolecular modelling and simulation <br><br>
-https://www.rcsb.org/news?year=2020&article=5e74d55d2d410731e9944f52&feature=true<br>
-Various links to COVID-19/SARS-CoV-2 Resources from RCSB PDB<br><br>
-https://www.compbiomed.eu/compbiomed-and-coronavirus/<br>
-CompBioMed is a consortium redirecting research effort and funding to computational investigations that will improve our understanding of the SARS-CoV-2 virus, COVID-19, and accelerate the development of treatment options, including antiviral drugs and vaccines.<br><br>
-http://predictioncenter.org/caspcommons/index.cgi<br>
-SARS-2-CoV structure modelling initiative<br><br>
-https://instruct-eric.eu/news/resources-information-and-collaborations-to-support-covid-19-research/<br>
-Resources, funding and collaborations regarding COVID-19 research<br><br><br>
-https://falconierivisuals.com/wp-content/uploads/2020/03/20034_SARSCoV2_Spike_InfographicFalconieriV5-scaled.jpg<br>
-Poster on Spike protein function<br>
+```bash
+git clone https://github.com/thorn-lab/coronavirus_structural_task_force
+cd coronavirus_structural_task_force
+uv sync          # tfvp with all extras, pytest and Jupyter
+uv run pytest
+```
 
+## License
+
+MIT; see [LICENSE](LICENSE).
 
 ## Contributors
 

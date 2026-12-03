@@ -34,7 +34,7 @@ UNSUCCESSFUL = ("error", "no_input", "not_applicable")
 
 @dataclass(frozen=True)
 class Metric:
-    """A number a step reports, as stored in the project database's ``metric`` table.
+    """A number a step reports, as stored in the database's ``metric`` table.
 
     Attributes:
         description: What the number is, e.g. ``"Clashscore"``.
@@ -238,7 +238,7 @@ class ValidationStep:
     record_result = True
     # Raise when a step's results change, so existing results are redone.
     version = 1
-    # Numbers the step reports, stored in the project database's metric table.
+    # Numbers the step reports, stored in the database's metric table.
     metrics: Mapping[str, Metric] = NO_METRICS
 
     @classmethod

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from tfvp.project.definition import ALL_STEPS
+from tfvp.database.definition import ALL_STEPS
 from tfvp.rcsb import DEPOSITED_METRICS
 
 
@@ -14,7 +14,7 @@ class ResultsMixin:
     def tables(self) -> list[str]:
         """The names of the database tables.
 
-        Read one with ``project.sql("SELECT * FROM <name>")``; the README's
+        Read one with ``db.sql("SELECT * FROM <name>")``; the README's
         Tables section says what each holds, and ``store.py`` has the schema.
 
         Returns:
@@ -24,12 +24,12 @@ class ResultsMixin:
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid")]
 
     def sql(self, query: str, params: Sequence = ()):
-        """Run SQL on the project database: read a table, or combine several.
+        """Run SQL on the database: read a table, or combine several.
 
-        ``project.sql("SELECT * FROM validation")`` is a whole table;
+        ``db.sql("SELECT * FROM validation")`` is a whole table;
         entries with a metric::
 
-            project.sql("SELECT e.id, e.resolution, m.value AS clashscore FROM entry e "
+            db.sql("SELECT e.id, e.resolution, m.value AS clashscore FROM entry e "
                         "JOIN metric m ON m.entry_id = e.id "
                         "WHERE m.step = 'clashscore' AND m.name = 'clashscore'")
 
@@ -37,7 +37,7 @@ class ResultsMixin:
 
         Args:
             query: An SQL statement (read only: the connection is the
-                project's, so prefer SELECT).
+                database's, so prefer SELECT).
             params: Values for ``?`` placeholders.
 
         Returns:

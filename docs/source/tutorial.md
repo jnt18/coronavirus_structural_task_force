@@ -1,11 +1,11 @@
-# Tutorial: your own validation project
+# Tutorial: your own validation database
 
 This tutorial follows the latest structures of two subtypes of influenza A,
-H1N1 and H3N2, with the queries, attributes and reference sequences of the
-Coronavirus Structural Task Force (the presets in `tfvp.presets`). It
-searches them, names their proteins, downloads and validates them, and then
-changes the project. The same steps work for any organism or any other RCSB
-search, in a script or in a Jupyter notebook. The last section maps the old
+H1N1 and H3N2, the way the Coronavirus Structural Task Force followed
+SARS-CoV-2: it searches them, names their proteins, downloads and validates
+them, and then changes what is stored. The same steps work for any organism
+or any other RCSB search, in a script or in a Jupyter notebook. Section 15
+shows the ready-made definitions (presets), and section 16 maps the old
 `update` pipeline's functions to `tfvp`.
 
 ## 1. Install
@@ -31,156 +31,165 @@ install them, so the defaults work on any machine. If you only wanted to try
 `tfvp` out, `tfvp.remove_chem_data()` and `tfvp.remove_containers()` delete
 again what these downloaded and built (they list it and ask first).
 
-## 2. Choose the queries
+## 2. Write the queries
 
-The task force's queries match polymer entities by the name in their source
-organism's taxonomy lineage:
-
-```python
-from tfvp import presets
-
-queries = presets.queries("H1N1", "H3N2")   # also "SARS-CoV", "SARS-CoV-2", "H5N1", "H5N8"
-```
-
-They are rcsb-api queries, so your own are written the same way, for
-example every entity from the H5N1 lineage that is a hemagglutinin:
+A query says which polymer entities belong in the database. These match the
+entities whose source organism's taxonomy lineage includes the subtype:
 
 ```python
-from rcsbapi.search import AttributeQuery, TextQuery
+from rcsbapi.search import AttributeQuery
 
-h5n1_ha = AttributeQuery("rcsb_entity_source_organism.taxonomy_lineage.name", "exact_match", "H5N1") \
-    & TextQuery("hemagglutinin")
+queries = {
+    "H1N1": AttributeQuery("rcsb_entity_source_organism.taxonomy_lineage.name", "exact_match", "H1N1"),
+    "H3N2": AttributeQuery("rcsb_entity_source_organism.taxonomy_lineage.name", "exact_match", "H3N2"),
+}
 ```
 
-Queries combine with `&`, `|` and `~`; see
-<https://rcsbapi.readthedocs.io/en/latest/search_api/query_construction.html>.
+The names (`H1N1`, `H3N2`) are yours; they appear in the folders and in the
+results. Queries combine with `&`, `|` and `~`, for example
+`~AttributeQuery(...)` to exclude a lineage, or `& TextQuery("hemagglutinin")`;
+see <https://rcsbapi.readthedocs.io/en/latest/search_api/query_construction.html>.
 You can also build the search on <https://www.rcsb.org> (**Advanced
 Search**), click **Search API** above the results and save the JSON. That
 file works as a query too, unchanged. `tfvp` uses its `query` part and
 ignores paging and sorting.
 
-## 3. Try it out in memory
+## 3. Search, in memory
 
-A project without a database file keeps its database in memory. Nothing is
-written except the data root, so it is a good way to see what a search
-finds:
+A `Database` without a file keeps everything in memory, which is a good way
+to see what a search finds:
 
 ```python
 import tfvp
 
-project = tfvp.Project(data_root="data", queries=queries)
-project.update(start="2026-10-28", end="2026-11-25", download=False, validate=False)
-project.entries()
+db = tfvp.Database(queries=queries)
+db.update(start="2026-10-28", end="2026-11-25")
+db.entries()
 ```
 
 `update` searches for the entities released or revised between `start` and
-`end` (dates as `"YYYY-MM-DD"`), fetches their metadata and attributes and
-gives each entry a folder. `download=False, validate=False` stops there.
-`start="beginning"` searches everything. `project.entries()` is a polars
-DataFrame with one row per entry: its title, method, release and revision
-dates, version (major and minor revision, e.g. `3.4`), the queries it
-matched, its attributes and its folder.
+`end` (dates as `"YYYY-MM-DD"`; `start="beginning"` searches everything),
+fetches their metadata and attributes and gives each entry a folder name.
+That is all it does by default: it downloads and validates only when asked
+to (section 6). `db.entries()` is a polars DataFrame with one row per entry:
+its title, method, release and revision dates, version (major and minor
+revision, e.g. `3.4`), the queries it matched, its attributes and its folder.
 
-To keep what you found, save the database to a file; the project goes on in
-memory, and the file is opened again with `tfvp.Project.open`:
+To keep what you found, save it to a file, which `tfvp.Database.open` opens
+again:
 
 ```python
-project.save("influenza.sqlite")
+db.save("influenza.sqlite")
 ```
 
 ## 4. Name the proteins
 
 If you have FASTA files of a reference proteome, each entity can be named
 after the protein it is most similar to. `FastaMatch` searches each
-reference sequence with RCSB's sequence search. The presets include the task
-force's files for SARS-CoV, SARS-CoV-2 and H3N2 (`presets.fasta()` lists
-them); H3N2's proteins also name most H1N1 entities:
+reference sequence with RCSB's sequence search. `tfvp` ships the task
+force's FASTA files (SARS-CoV, SARS-CoV-2 and H3N2) in `tfvp.presets.FASTA_DIR`;
+H3N2's proteins also name most H1N1 entities:
 
 ```python
 from tfvp.attributes import FastaMatch
+from tfvp.presets import FASTA_DIR
 
-project = tfvp.Project(data_root="data", queries=queries,
-                       attributes={"protein": FastaMatch(presets.fasta("H3N2"))})
+protein = FastaMatch([FASTA_DIR / "H3N2.fasta"])   # or FastaMatch(["my_proteome.fasta"])
 ```
 
-Your own files work the same way: `FastaMatch(["my_proteome.fasta"])`, one
-record per protein. Without FASTA files, leave `attributes` out: by default
-`protein` is the UniProt protein each entity comes from
-(`tfvp.attributes.UniProtMatch()`), with polyproteins split.
+A FASTA file has one record per protein. Without FASTA files, leave the
+`protein` attribute out: by default it is the UniProt protein each entity
+comes from (`tfvp.attributes.UniProtMatch()`), with polyproteins split.
 
 ## 5. Add attributes
 
-Attributes are values stored for every polymer entity (or entry), named
-after RCSB's data API fields. The task force's are presets:
+Attributes are values stored for every polymer entity (or entry), from
+RCSB's data API fields or computed (like `protein`). Title, version,
+method, dates and the deposited resolution and R values are always stored,
+so they are not attributes. These are the gene names, UniProt's and the
+depositors':
 
 ```python
-presets.attributes()   # gene, source_gene, common_names, scientific_name
+from tfvp.attributes import RcsbAttribute
+
+attributes = {
+    "protein": protein,
+    "gene": RcsbAttribute("uniprots.rcsb_uniprot_protein.gene.name.value"),
+    "source_gene": RcsbAttribute("rcsb_entity_source_organism.rcsb_gene_name.value"),
+}
 ```
 
-Title, version, method, dates and the deposited resolution and R values are
-always stored, so they are not attributes. To find a field, search RCSB's
-schema for its name and pick one of the full paths:
+To find a field, search RCSB's schema for its name and pick one of the full
+paths:
 
 ```python
 from tfvp.rcsb import find_paths
-from tfvp.attributes import RcsbAttribute
 
 find_paths("journal_abbrev")   # [..., 'entry.rcsb_primary_citation.journal_abbrev', ...]
-journal = RcsbAttribute("rcsb_primary_citation.journal_abbrev")
 ```
 
 The fields are listed at <https://data.rcsb.org/data-attributes.html>.
 rcsb-api checks the path when you create the `RcsbAttribute`, without a
-request, so a mistake shows before the project sees it:
+request, so a mistake shows before the database sees it:
 `RcsbAttribute("ncbi_scientific_name")` fails and lists the two full paths
-that end in that name. The path also says where the value belongs: the
-journal is a field of the entry, so it is stored once per entry
-(`journal.level` is `"entry"`); the gene names belong to each entity.
+that end in that name. The path also says where the value belongs: a field
+of the entry, such as `rcsb_primary_citation.journal_abbrev`, is stored once
+per entry; the gene names belong to each entity. Attributes are computed in
+the order given, and each sees the values of those before it.
 
-Attributes are computed in the order given, after the protein names:
-
-```python
-attributes = {"protein": FastaMatch(presets.fasta("H3N2")), **presets.attributes("gene")}
-```
-
-## 6. Choose the folders and download
+## 6. Choose the folders, then download and validate
 
 `layout` is a template for each entry's folder, over the attributes and
-`entry`, `query`, `method` and `year`. The task force's folders,
-`pdb/<protein>/<taxonomy>/<entry>`, are a preset. Now define the project
-with a database file:
+`entry`, `query`, `method` and `year`. The task force's folders were
+`pdb/<protein>/<taxonomy>/<entry>`. Define the database with a file and
+search:
 
 ```python
-project = tfvp.Project("influenza.sqlite", data_root="data", queries=queries,
-                       attributes=attributes, layout=presets.LAYOUT)
-project.update(start="2026-10-28", end="2026-11-25", file_types=["cif", "pdb", "mtz"],
-               steps=["xtriage", "cablam", "clashscore"])
+db = tfvp.Database("influenza.sqlite", queries=queries, attributes=attributes,
+                   layout="pdb/{protein}/{query}/{entry}")
+db.update(start="2026-10-28", end="2026-11-25")
 ```
 
 ```text
 Creating new database at /…/influenza.sqlite
 ```
 
-This searches as before and then works through the entries one by one: it
-downloads the chosen file types (no EM maps here; `file_types=["pdb"]` gets
-only models) into folders such as `data/pdb/Neuraminidase/H3N2/9z45/`, and
-runs the three validation steps. Downloads run a couple of entries ahead of
-validation. A progress bar shows each stage.
+Downloads need a folder to go to, the data root. Give it when opening the
+database to download for the first time; it is stored (relative to the
+database file), so later sessions need not repeat it:
 
-The database and the data root can be anywhere and have any name. Paths are
-relative to the current working directory. The database stores the
-definition, with the data root relative to itself, so the project can be
-reopened from it, and moved. An entry whose entities have several proteins
-goes in one folder, such as `Hemagglutinin-Neuraminidase`.
+```python
+db = tfvp.Database.open("influenza.sqlite", data_root="data")
+db.update(search=False, download=True, validate=True, file_types=["cif", "pdb", "mtz"],
+          steps=["xtriage", "cablam", "clashscore"])
+```
 
-Superseded entries need no extra step: an entry that a newer one supersedes
-is marked (`superseded_by` in `project.entries()`) and left out of the
-results, and its files are kept.
+Without a data root, `download=True` or `validate=True` stops before doing
+anything and says how to set it:
+
+```text
+tfvp.database.definition.MissingDataRoot: This database has no data_root, the folder for downloads and
+validation results; give it one with tfvp.Database.open('/…/influenza.sqlite', data_root=...)
+```
+
+`search=False` works on the entries already found. `update` then works
+through them one by one: it downloads the chosen file types (no EM maps
+here; `file_types=["pdb"]` gets only models) into folders such as
+`data/pdb/Neuraminidase/H3N2/9z45/`, and runs the three validation steps.
+Downloads run a couple of entries ahead of validation, and a progress bar
+shows each stage. An entry whose entities have several proteins goes in one
+folder, such as `Hemagglutinin-Neuraminidase`.
+
+The database file and the data root can be anywhere and have any name.
+Paths are relative to the current working directory. Superseded entries
+need no extra step: an entry that a newer one supersedes is marked
+(`superseded_by` in `db.entries()`) and left out of the results, and its
+files are kept.
 
 ## 7. Look at the results
 
 ```python
-project.status(["xtriage", "cablam", "clashscore"])
+db.status(["xtriage", "cablam", "clashscore"])
 ```
 
 ```text
@@ -197,14 +206,14 @@ xtriage is not applicable to the three cryo-EM entries. The clashscore
 errors come from cctbx: the inhibitor bound in 9z46 to 9z48 has no
 restraints, so no hydrogens can be added to it. A failed step is not run
 again automatically. Once you have fixed the cause, run
-`project.update(steps=[...], search=False, download=False, retry_failed=True)`
-with the same steps. The error message is in the database (see below) and in
-the entry's `validation/validation_summary.json`.
+`db.update(search=False, validate=True, retry_failed=True, steps=[...])`
+with the same steps. The error message is in the database (see below) and
+in the entry's `validation/validation_summary.json`.
 
 The numbers, one row per entry:
 
 ```python
-project.metrics(["deposited.resolution", "xtriage.d_min", "cablam.outliers_percent", "clashscore.clashscore"])
+db.metrics(["deposited.resolution", "xtriage.d_min", "cablam.outliers_percent", "clashscore.clashscore"])
 ```
 
 ```text
@@ -223,19 +232,19 @@ project.metrics(["deposited.resolution", "xtriage.d_min", "cablam.outliers_perce
 
 A metric is named `step.metric`, or just `metric` where only one step has it
 (`clashscore` alone is ambiguous: MolProbity reports one too).
-`project.metrics()` gives all of them. Each step's `metrics` says what the
-numbers are and which direction is better (see `src/tfvp/README.md`). The
+`db.metrics()` gives all of them. Each step's `metrics` says what the
+numbers are and which direction is better (see [](tfvp/validate/index.md)). The
 resolution and R values as deposited are the metrics of the step
 `deposited`.
 
 Each entry folder has a `README.md` and a `validation/` folder with every
 tool's output. Everything is also in the database, one table per kind of
-record. `project.tables()` lists them, and `project.sql` reads them as a
-polars DataFrame:
+record. `db.tables()` lists them, and `db.sql` reads them as a polars
+DataFrame:
 
 ```python
-project.tables()                          # ['meta', 'query', 'coverage', 'entry', 'entity', ...]
-project.sql("SELECT * FROM validation")   # each step's outcome per entry, with the full result as JSON
+db.tables()                          # ['meta', 'query', 'coverage', 'entry', 'entity', ...]
+db.sql("SELECT * FROM validation")   # each step's outcome per entry, with the full result as JSON
 ```
 
 Each attribute is a column: entry-level ones of the `entry` table (which
@@ -243,36 +252,37 @@ also has each entry's title), entity-level ones such as `protein` and
 `gene` of the `entity` table. To combine tables, write a join:
 
 ```python
-project.sql("""
+db.sql("""
     SELECT e.id, e.title, m.value AS clashscore
     FROM entry e JOIN metric m ON m.entry_id = e.id
     WHERE m.step = 'clashscore' AND m.name = 'clashscore'
 """)
 ```
 
-If you prefer pandas, read the database with pandas directly:
+If you prefer pandas, read the SQLite file with pandas directly:
 
 ```python
 import sqlite3
 import pandas as pd
 
-with sqlite3.connect(project.database) as db:
+with sqlite3.connect(db.database_path) as connection:
     clashscores = pd.read_sql_query("SELECT entry_id, value AS clashscore FROM metric "
-                                    "WHERE step = 'clashscore' AND name = 'clashscore'", db)
+                                    "WHERE step = 'clashscore' AND name = 'clashscore'", connection)
 ```
 
 (`.to_pandas()` on any polars DataFrame works too, with `pyarrow`
-installed.) `project.config()` shows the project's definition: database,
-data root, queries, attributes and layout.
+installed.) `db.config()` shows the definition: database path, data root,
+queries, attributes and layout.
 
 ## 8. Run it again
 
-In a new session, for example once a week, open the project from its
-database and run again:
+In a new session, for example once a week, open the database and run
+again:
 
 ```python
-project = tfvp.Project.open("influenza.sqlite")
-project.update(file_types=["cif", "pdb", "mtz"], steps=["xtriage", "cablam", "clashscore"])
+db = tfvp.Database.open("influenza.sqlite")
+db.update(download=True, validate=True, file_types=["cif", "pdb", "mtz"],
+          steps=["xtriage", "cablam", "clashscore"])
 ```
 
 `start` defaults to `"last_update"`: each query continues from the last day it
@@ -280,31 +290,29 @@ was searched up to, today. Only new or revised entries are downloaded, and
 only entries without an up-to-date result are validated. If a run is
 interrupted, by a crash, Ctrl-C or a lost connection, run it again and it
 continues where it stopped; files that finished downloading are kept.
-`Project.open` fails if the file does not exist, so a mistyped path never
-creates a new project.
+`Database.open` fails if the file does not exist, so a mistyped path never
+creates a new database.
 
 To add a step or a file type, run again with it included. Only what is
-missing is done. `search=False, download=False` skips the search and the
-downloads and only validates the files you have, so this runs just
-MolProbity:
+missing is done. Without `search` and `download`, `update` validates the
+files you have, so this runs just MolProbity:
 
 ```python
-project.update(steps=["xtriage", "cablam", "clashscore", "molprobity"], search=False, download=False)
+db.update(search=False, validate=True, steps=["xtriage", "cablam", "clashscore", "molprobity"])
 ```
 
 Steps that had no input, such as xtriage before the `mtz` file type was
-downloaded, run again once the file is there. `validate=False` is the
-opposite: it only searches and downloads.
+downloaded, run again once the file is there.
 
 If you give dates that leave a gap, you get a warning, for example:
 
 ```text
-UserWarning: Query 'H1N1' has never been searched for 2026-11-13 to 2026-11-19; entries
+UserWarning: Query 'H1N1' has never been searched for 2026-11-26 to 2026-12-02; entries
 released or revised then are missing. Run with start/end set to fill the gap.
 ```
 
 To fill everything before your first range, run once with
-`project.update(start="beginning", end="2026-11-10")`.
+`db.update(start="beginning", end="2026-10-27")`.
 
 ## 9. Keep only the numbers
 
@@ -314,7 +322,8 @@ database are the results; the downloaded files are only inputs. With
 validated, so only a few entries' files are on disk at a time:
 
 ```python
-project.update(file_types=["cif", "pdb", "mtz"], steps=["xtriage", "cablam", "clashscore"], keep_files=False)
+db.update(download=True, validate=True, keep_files=False, file_types=["cif", "pdb", "mtz"],
+          steps=["xtriage", "cablam", "clashscore"])
 ```
 
 It deletes only files it downloaded itself, so files from earlier runs are
@@ -323,21 +332,19 @@ downloads them again.
 
 ## 10. Organise by RCSB attributes
 
-To sort the entries by journal and then by protein, add the journal (see
-section 5) and a layout that uses it when opening the project; what you
-pass is added to the stored definition:
+To sort the entries by journal and then by protein, add the journal and a
+layout that uses it when opening the database; what you pass is added to
+the stored definition:
 
 ```python
-from tfvp.attributes import RcsbAttribute
-
-project = tfvp.Project.open(
+db = tfvp.Database.open(
     "influenza.sqlite",
     attributes={"journal": RcsbAttribute("rcsb_primary_citation.journal_abbrev")},
     layout="{journal}/{protein}/{entry}",
-    accept_changes=True,                    # the layout changes, see below
+    accept_changes=True,     # the layout changes, see below
 )
-project.update(validate=False)              # fetches the journal for existing entries and moves the folders
-project.entries().select("id", "journal", "protein", "path")
+db.update()                  # fetches the journal for existing entries and moves the folders
+db.entries().select("id", "journal", "protein", "path")
 ```
 
 An entry's value in the layout is its entry-level value, or the values of
@@ -346,30 +353,32 @@ name: `layout="{journal}_{protein}/{entry}"`.
 
 ## 11. Change the definition
 
-`tfvp.Project.open(database, ...)` adds what you pass to the stored
-definition; `tfvp.Project(database, ...)` replaces it with the full
+`tfvp.Database.open(database_path, ...)` adds what you pass to the stored
+definition; `tfvp.Database(database_path, ...)` replaces it with the full
 definition you give (the way to remove something).
 
 - **Additions just work:** a new query or a new attribute. A new query
   must be searched from the beginning once:
 
   ```python
-  project = tfvp.Project.open("influenza.sqlite", queries=presets.queries("H5N1"))
-  project.update(start="beginning", queries=["H5N1"])
+  h5n1 = AttributeQuery("rcsb_entity_source_organism.taxonomy_lineage.name", "exact_match", "H5N1")
+  db = tfvp.Database.open("influenza.sqlite", queries={"H5N1": h5n1})
+  db.update(start="beginning", queries=["H5N1"])
   ```
 
 - **Changes to what is stored need confirmation:** changing or removing a
-  query or an attribute, or changing the layout, data root or database.
-  Defining the project then fails and says what would change:
+  query or an attribute, or changing the layout or the data root.
+  Defining the database then fails and says what would change:
 
   ```text
-  tfvp.project.SettingsChanged: The definition changes what this project was built with:
+  tfvp.database.SettingsChanged: The definition changes what this database was built with:
     - the layout changed from 'pdb/{protein}/{query}/{entry}' to '{journal}/{protein}/{entry}' (folders will move)
   Undo the changes, or pass accept_changes=True to apply them.
   ```
 
-  With `accept_changes=True` the changes apply. `project.layout()` moves the
-  entry folders; the next `update()` also does it.
+  With `accept_changes=True` the changes apply. `db.layout()` moves the
+  entry folders; the next `update()` also does it. Giving a data root to a
+  database that has none is not a change.
 
 ## 12. Compute your own attributes
 
@@ -388,10 +397,9 @@ class Antibody:
 ```
 
 ```python
-from tfvp.attributes import RcsbAttribute
 from my_attributes import Antibody
 
-project = tfvp.Project.open("influenza.sqlite", attributes={
+db = tfvp.Database.open("influenza.sqlite", attributes={
     "description": RcsbAttribute("rcsb_polymer_entity.pdbx_description"),
     "kind": Antibody(),
 }, layout="{query}/{kind}/{protein}/{entry}", accept_changes=True)
@@ -407,14 +415,14 @@ example, store no antibodies at all, so a category like this matters
 for queries that match whole complexes.
 
 The database records the attribute as `my_attributes:Antibody`, and
-`Project.open` recreates it, as long as `my_attributes` can be imported. If
+`Database.open` recreates it, as long as `my_attributes` can be imported. If
 your class takes arguments, give it a `settings()` method that returns them
 as a dict. A class defined in a notebook cell cannot be recreated; pass it
-when opening, `tfvp.Project.open("influenza.sqlite", attributes={"kind": Antibody()})`.
+when opening, `tfvp.Database.open("influenza.sqlite", attributes={"kind": Antibody()})`.
 
 An attribute that fetches data from elsewhere can take a second argument,
-`compute(records, context)`. `context.cache` keeps the data in the project
-database, so it is fetched only once, and `context.rcsb` is the project's
+`compute(records, context)`. `context.cache` keeps the data in the
+database, so it is fetched only once, and `context.rcsb` is the database's
 RCSB client (`context.rcsb.polymers(ids)` gives polymer types and
 sequences). That is how the built-in ones work:
 
@@ -449,8 +457,8 @@ class ResolutionCheck(ValidationStep):
     def summarize(self, entry, result):
         return {"resolution": result}
 
-project.update(steps=["xtriage", "cablam", "clashscore", ResolutionCheck], search=False, download=False)
-project.metrics(["resolution_check.resolution", "xtriage.d_min"])
+db.update(search=False, validate=True, steps=["xtriage", "cablam", "clashscore", ResolutionCheck])
+db.metrics(["resolution_check.resolution", "xtriage.d_min"])
 ```
 
 The step runs only on entries that have no result from it yet. Its result
@@ -461,7 +469,7 @@ of the definition, so a step class does not need to be importable later.
 ## 14. The website table
 
 ```python
-project.website("stats.db", github="https://github.com/me/my-structures/tree/main/{path}")
+db.website("stats.db", github="https://github.com/me/my-structures/tree/main/{path}")
 ```
 
 `website()` returns the table of insidecorona.net/our-database as a polars
@@ -472,26 +480,45 @@ takes MolProbity's recalculated values instead. Any metric, attribute or
 entry field works as a source.
 
 For anything else, the DataFrames write themselves: for example
-`project.entries().join(project.metrics(), on="id").write_parquet("results.parquet")`
+`db.entries().join(db.metrics(), on="id").write_parquet("results.parquet")`
 (lists become text with `.with_columns(pl.col(pl.List(pl.String)).list.join("; "))`
 before `write_csv`).
 
 `update()` writes each entry's `README.md` as it validates it.
-`project.update(search=False, download=False, validate=False, readme="all")`
+`db.update(search=False, readme="all")`
 rewrites all of them, for example after adding an attribute: the Overview
 lists the entry's attributes and queries.
 
-## 15. Coming from the update pipeline
+## 15. Presets
+
+The task force's definitions are ready-made: `tfvp.presets.covid()` (the
+queries SARS-CoV and SARS-CoV-2, proteins named after their FASTA files) and
+`tfvp.presets.influenza()` (H1N1, H3N2, H5N1 and H5N8, proteins named after
+the H3N2 file). Each returns the `queries`, `attributes` and `layout` of
+sections 2 to 6, as arguments of `Database`:
+
+```python
+from tfvp import presets
+
+db = tfvp.Database("covid.sqlite", **presets.covid())
+db.update(start="beginning")
+```
+
+Like any definition, a preset can be added to, for example
+`tfvp.Database("covid.sqlite", **presets.covid(), data_root="data")`, or
+changed by editing the dict before passing it.
+
+## 16. Coming from the update pipeline
 
 | `update` pipeline | `tfvp` |
 |---|---|
-| `config.Presets().queries("H1N1", "H3N2")` | `presets.queries("H1N1", "H3N2")` |
-| `config.Presets().attributes(...)` | `presets.attributes(...)`; title, version, method and resolution are always stored |
-| `config.Presets().functions(...)` | Not needed: the version is combined, `layout=presets.LAYOUT` replaces `path_in_repo` |
+| `config.Presets().queries(...)` | Queries as in section 2, or `presets.covid()` and `presets.influenza()` |
+| `config.Presets().attributes(...)` | `RcsbAttribute(path)`; title, version, method and resolution are always stored |
+| `config.Presets().functions(...)` | Not needed: the version is combined, `layout` replaces `path_in_repo` |
 | `utils.get_time()` for `start` and `end` | `update()` continues from the last search (`start="last_update"`) |
-| `query.get_ids(start, end, queries)` | `project.update(start, end, download=False, validate=False)` |
+| `query.get_ids(start, end, queries)` | `db.update(start, end)` |
 | `query.get_proteins(ids, fasta_paths)` | `attributes={"protein": FastaMatch(fasta_paths)}` |
-| `query.get_df(ids, attributes, functions)` | `project.entries()`, updated in place by every `update()` |
-| `io.download_files(df, start, end, repo_path, extensions)` | `project.update(file_types=[...])` |
+| `query.get_df(ids, attributes, functions)` | `db.entries()`, updated in place by every `update()` |
+| `io.download_files(df, start, end, repo_path, extensions)` | `db.update(download=True, file_types=[...])` with a data root |
 | `io.delete_superseded(...)` | Automatic: superseded entries are marked, not deleted |
 | `report.write_reports`, `align.sequence_alignment`, `RMSD.calculate_rmsd` | Not in `tfvp` yet |

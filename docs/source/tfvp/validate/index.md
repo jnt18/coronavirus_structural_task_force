@@ -11,18 +11,83 @@ installs with pip (the `validate` extra): cctbx, servalcat, BioTEMPy and gemmi. 
 Haruspex run from Docker images. Phenix and CCP-EM are not needed. It works
 on any folder layout and any organism, not only SARS-CoV/SARS-CoV-2.
 
+```{toctree}
+:maxdepth: 1
+
+pdb_redo
+auspex
+haruspex
+em_map_fit
+phenix_replication
+checkmymetal
+```
+
+## Validation steps
+
+`steps` takes the names of the built-in steps (`tfvp.database.ALL_STEPS`) and
+your own `ValidationStep` classes. A step that cannot run on this machine is
+skipped once with the reason, instead of failing every entry. Examples are
+the cctbx steps without `chem_data`, or AUSPEX and Haruspex without their
+Docker images:
+
+```text
+Skipping auspex: Docker image auspex:amd64 not found; build it with tfvp.build_containers(auspex=True)
+```
+
+`status()` shows the reason in its `missing` column. The steps, their
+numbers (see Results) and what they need:
+
+| Step | Applies to | Numbers (`metrics`) | Needs |
+|---|---|---|---|
+| `pdb_redo` | X-ray | — | network |
+| `auspex` | X-ray | `ice_ring_score_max`, `nemo_count` | `validate`, Docker image |
+| `haruspex` | EM | — | Docker image |
+| `em_map_fit` | EM | `resolution`, `fsc_avg`, `ccc_mask`, `mi_mask`, `smoc_outlier_percent` | `validate` |
+| `xtriage` | X-ray | `d_min`, `completeness`, `i_over_sigma` | `validate` |
+| `cablam` | all | `outliers_percent`, `disfavored_percent`, `ca_geom_outliers_percent` | `validate`, `chem_data` |
+| `clashscore` | all | `clashscore` | `validate`, `chem_data` |
+| `reduce` | all | — | `validate`, `chem_data` |
+| `molprobity` | all | `molprobity_score`, `clashscore`, `rama_favored_percent`, `rama_outliers_percent`, `rota_outliers_percent`, `cbeta_outliers`, `r_work`, `r_free` | `validate`, `chem_data` |
+| `charts` | all | — | `validate`, `chem_data` |
+| `checkmymetal` | models with metals | `metal_sites` | network |
+
+Your own step is a subclass of `tfvp.validate.base.ValidationStep`, passed
+in `steps`:
+
+```python
+from tfvp.validate.base import Metric, ValidationStep
+
+class ResolutionCheck(ValidationStep):
+    name = "resolution_check"
+    version = 1                                   # raise it to redo the step everywhere
+    metrics = {"resolution": Metric("Resolution from the header", better="lower", unit="Å")}
+
+    def execute(self, entry):                     # entry.path, entry.files, entry.exp_method, ...
+        import gemmi
+        return gemmi.read_structure(str(entry.model_path)).resolution
+
+    def summarize(self, entry, result):           # stored in validation_summary.json and the database
+        return {"resolution": result}
+
+db.update(validate=True, steps=[*tfvp.database.ALL_STEPS, ResolutionCheck])
+```
+
+Optional hooks: `check_input` (skip entries the step does not apply to),
+`missing_requirements` (tools it needs) and `output_dir` (removed again if
+the step fails). See `validate/base.py`.
+
 ## Usage
 
-Normally the steps are run by a project: `tfvp.Project.update()` (see
-`../README.md`). The project decides which steps each entry
-still needs, records results and numbers in its database, and skips steps
+Normally the steps are run by `tfvp.Database.update()` (see
+`../README.md`). The database decides which steps each entry
+still needs, records results and numbers in the database, and skips steps
 whose tools are missing (`ValidationStep.missing_requirements`). Each step
 also declares a `version` and the numbers it reports (`metrics`; see
 `base.py`).
 
 Each entry folder needs a model (`{id}.pdb` and/or `{id}.cif`). X-ray
 entries also need reflections (`{id}.mtz`), and cryo-EM entries a map
-(`emd_*.map`/`.mrc`), ideally with the EMDB header `emd-*.xml`; the project
+(`emd_*.map`/`.mrc`), ideally with the EMDB header `emd-*.xml`; the database
 downloads all of these. Each step returns a status (`done`, `skipped`,
 `no_input: …`, `not_applicable: …` or `error: …`) and never raises.
 
@@ -77,7 +142,7 @@ The Dockerfiles are in `docker/`.
 | `readme` | `readme.py` | `README.md` | all |
 
 Step options are passed per step, for example
-`project.update(step_options={"em_map_fit": {"resolution": 3.5}})`. Each
+`db.update(validate=True, step_options={"em_map_fit": {"resolution": 3.5}})`. Each
 step's docstring lists its options. The cctbx imports happen inside the
 steps' functions, so the step classes load without the `validate` extra.
 
@@ -85,8 +150,8 @@ steps' functions, so the step classes load without the `validate` extra.
 
 All comparisons below used entries from the original repository, run on
 their own input files. Details and numbers are in
-`docs/source/validate/phenix_replication.md` (X-ray and geometry) and
-`docs/source/validate/em_validation.md` (cryo-EM).
+[](phenix_replication.md) (X-ray and geometry) and
+[](em_map_fit.md) (cryo-EM).
 
 | Area | Original | Here | Effect on the numbers |
 |---|---|---|---|
@@ -117,3 +182,33 @@ their own input files. Details and numbers are in
   (6nur). The image uses the original's colours and viewing direction, but
   its contour levels only approximate the original ChimeraX thresholds, which
   were not recorded.
+
+## API
+
+### `tfvp.validate.base`
+
+```{eval-rst}
+.. automodule:: tfvp.validate.base
+   :members:
+```
+
+### `tfvp.validate.orchestrator`
+
+```{eval-rst}
+.. automodule:: tfvp.validate.orchestrator
+   :members:
+```
+
+### `tfvp.validate.docker_service`
+
+```{eval-rst}
+.. automodule:: tfvp.validate.docker_service
+   :members:
+```
+
+### `tfvp.validate.readme`
+
+```{eval-rst}
+.. automodule:: tfvp.validate.readme
+   :members:
+```

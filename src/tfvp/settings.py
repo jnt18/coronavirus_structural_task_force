@@ -1,13 +1,13 @@
-"""A project's definition as stored in its database, and which changes are structural.
+"""A database's definition as stored in the SQLite file, and which changes are structural.
 
-A project is defined by its database, where its downloaded data go
-(``data_root``), its queries, its attributes and its layout. ``tfvp.Project``
+A database is defined by its file, where its downloaded data go
+(``data_root``), its queries, its attributes and its layout. ``tfvp.Database``
 stores the definition in the database (``meta`` and ``query`` tables), with
-``data_root`` relative to the database file, so ``tfvp.Project.open(database)``
+``data_root`` relative to the database file, so ``tfvp.Database.open(database_path)``
 reopens it and the folder can be moved. Run options (file types, validation
 steps) are not part of the definition; they are arguments of each run.
 
-Changing the definition of an existing project is structural, except for
+Changing the definition of an existing database is structural, except for
 adding a query or an attribute: changing, removing or reordering
 attributes, changing or removing a query, or changing the layout or data
 root needs ``accept_changes=True``.
@@ -21,11 +21,11 @@ from pathlib import Path
 from tfvp.attributes import describe
 
 
-def stored(data_root: Path, layout: str, attributes: dict, base: Path | None) -> dict:
+def stored(data_root: Path | None, layout: str, attributes: dict, base: Path | None) -> dict:
     """The definition as stored in the database (queries are stored separately).
 
     Args:
-        data_root: Folder for the downloaded data.
+        data_root: Folder for the downloaded data, if there is one yet.
         layout: Layout template.
         attributes: ``{name: attribute object}``.
         base: Folder of the database file; ``data_root`` is stored relative to it
@@ -35,8 +35,10 @@ def stored(data_root: Path, layout: str, attributes: dict, base: Path | None) ->
         ``{"data_root", "layout", "attributes"}`` with attributes as descriptions
         (see ``tfvp.attributes.describe``).
     """
-    root = Path(data_root).resolve()
-    return {"data_root": (Path(os.path.relpath(root, base)) if base else root).as_posix(),
+    root = Path(data_root).resolve() if data_root else None
+    if root is not None:
+        root = (Path(os.path.relpath(root, base)) if base else root).as_posix()
+    return {"data_root": root,
             "layout": layout,
             "attributes": {name: describe(value) for name, value in attributes.items()}}
 
@@ -61,7 +63,7 @@ def structural_changes(old: dict | None, new: dict, old_queries: dict, new_queri
             changes.append(f"query {name!r} changed (it will be searched again from the beginning)")
     if old is None:
         return changes
-    if old["data_root"] != new["data_root"]:
+    if old["data_root"] and old["data_root"] != new["data_root"]:  # setting the first one is fine
         changes.append(f"the data_root changed from {old['data_root']!r} to {new['data_root']!r} "
                        f"(entry folders are not moved)")
     if old["layout"] != new["layout"]:

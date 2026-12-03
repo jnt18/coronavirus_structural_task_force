@@ -1,4 +1,4 @@
-"""A project's definition: creating, opening and changing it, and reading it back with ``config()``."""
+"""A database's definition: creating, opening and changing it, and reading it back with ``config()``."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from tfvp.rcsb import RcsbClient, load_query
 from tfvp.store import FIXED_COLUMNS, Store
 
 if TYPE_CHECKING:
-    from tfvp.project import Project
+    from tfvp.database import Database
 
 NAME = re.compile(r"[A-Za-z0-9._-]+")
 # Built-in validation steps, in run order (see tfvp.validate.orchestrator).
@@ -32,18 +32,21 @@ NO_OPTIONS: Mapping[str, dict] = MappingProxyType({})
 
 
 class SettingsChanged(ValueError):
-    """The definition changes something the project was built with."""
+    """The definition changes something the database was built with."""
+
+
+class MissingDataRoot(ValueError):
+    """The database has no data root, which downloading and validating need."""
 
 
 class DefinitionMixin:
-    """Defining a project and opening it again (see ``Project``)."""
+    """Defining a database and opening it again (see ``Database``)."""
 
-    def __init__(self, database: str | Path | None = None, *, data_root: str | Path, queries: Mapping[str, object],
-                 attributes: Mapping[str, object] = DEFAULT_ATTRIBUTES, layout: str = DEFAULT_LAYOUT,
-                 accept_changes: bool = False, rcsb: Callable[[], RcsbClient] = RcsbClient,
-                 downloader: Callable[..., Downloader] = Downloader):
-        self.database = Path(database).resolve() if database else None
-        self.data_root = Path(data_root).resolve()
+    def __init__(self, database_path: str | Path | None = None, *, queries: Mapping[str, object],
+                 data_root: str | Path | None = None, attributes: Mapping[str, object] = DEFAULT_ATTRIBUTES,
+                 layout: str = DEFAULT_LAYOUT, accept_changes: bool = False,
+                 rcsb: Callable[[], RcsbClient] = RcsbClient, downloader: Callable[..., Downloader] = Downloader):
+        self.database_path = Path(database_path).resolve() if database_path else None
         self.layout_template = layout
         self.attributes = dict(attributes)
         self.queries = {}
@@ -65,39 +68,65 @@ class DefinitionMixin:
         self.rcsb = rcsb()
         self._downloader = downloader
 
-        if self.database is None:
+        if self.database_path is None:
             self.store = Store(":memory:")
         else:
-            if not self.database.exists():
-                print(f"Creating new database at {self.database}")
-            self.database.parent.mkdir(parents=True, exist_ok=True)
-            self.store = Store(self.database)
+            if not self.database_path.exists():
+                print(f"Creating new database at {self.database_path}")
+            self.database_path.parent.mkdir(parents=True, exist_ok=True)
+            self.store = Store(self.database_path)
         try:
+            stored_root = (self.store.get_meta("definition") or {}).get("data_root")
+            if data_root:
+                self._data_root = Path(data_root).resolve()
+            elif stored_root:  # keep the stored one
+                base = self.database_path.parent if self.database_path else Path.cwd()
+                self._data_root = (base / stored_root).resolve()
+            else:
+                self._data_root = None
             self._apply_definition(accept_changes)
         except Exception:
             self.store.close()
             raise
-        self.data_root.mkdir(parents=True, exist_ok=True)
+        if self._data_root is not None:
+            self._data_root.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def data_root(self) -> Path:
+        """Folder for the downloaded data and validation results.
+
+        Raises:
+            MissingDataRoot: If none was given yet.
+        """
+        if self._data_root is None:
+            where = f"tfvp.Database.open({str(self.database_path)!r}, data_root=...)" if self.database_path \
+                else "tfvp.Database(..., data_root=...)"
+            raise MissingDataRoot(f"This database has no data_root, the folder for downloads and validation "
+                                  f"results; give it one with {where}")
+        return self._data_root
 
     @classmethod
-    def open(cls, database: str | Path, *, data_root: str | Path = "", queries: Mapping[str, object] = NO_OPTIONS,
-             attributes: Mapping[str, object] = NO_OPTIONS, layout: str = "", accept_changes: bool = False,
-             rcsb: Callable[[], RcsbClient] = RcsbClient,
-             downloader: Callable[..., Downloader] = Downloader) -> "Project":
-        """Open an existing project from its database, optionally adding to its definition.
+    def open(cls, database_path: str | Path, *, data_root: str | Path | None = None,
+             queries: Mapping[str, object] = NO_OPTIONS, attributes: Mapping[str, object] = NO_OPTIONS,
+             layout: str = "", accept_changes: bool = False, rcsb: Callable[[], RcsbClient] = RcsbClient,
+             downloader: Callable[..., Downloader] = Downloader) -> "Database":
+        """Open an existing database, optionally adding to its definition.
 
         Whatever is passed is added to the stored definition: a query or an
         attribute under a new name is added (attributes after the stored
         ones), one under a stored name replaces it, and ``data_root`` or
         ``layout`` replace the stored ones. So adding a query is
-        ``Project.open(db, queries={"new": query})``, without repeating the
-        others. Replacing something is a structural change and needs
-        ``accept_changes=True`` (see ``tfvp.Project``); removing something
-        needs the full definition, ``tfvp.Project(...)``.
+        ``Database.open(path, queries={"new": query})``, without repeating
+        the others, and giving the database its data root before the first
+        download is ``Database.open(path, data_root="data")``. Replacing
+        something is a structural change and needs ``accept_changes=True``
+        (see ``tfvp.Database``); removing something needs the full
+        definition, ``tfvp.Database(...)``.
 
         Args:
-            database: The database file.
-            data_root: A new data root (default: the stored one).
+            database_path: The database file.
+            data_root: The folder for downloads and validation results
+                (default: the stored one).
             queries: Queries to add or replace.
             attributes: Attributes to add or replace; also how to pass an
                 attribute whose class cannot be imported again (e.g. one
@@ -108,24 +137,24 @@ class DefinitionMixin:
             downloader: Factory for the downloader; replaceable for testing.
 
         Returns:
-            The project.
+            The database.
 
         Raises:
-            FileNotFoundError: If the file does not exist (``tfvp.Project(...)`` creates one).
-            ValueError: If the file holds no project, or a stored attribute cannot be recreated.
+            FileNotFoundError: If the file does not exist (``tfvp.Database(...)`` creates one).
+            ValueError: If the file holds no definition, or a stored attribute cannot be recreated.
             SettingsChanged: If what is passed replaces something and
                 ``accept_changes`` is not set.
         """
-        database = Path(database).resolve()
-        if not database.is_file():
-            raise FileNotFoundError(f"No database at {database}; create a project with tfvp.Project(...)")
-        store = Store(database)
+        database_path = Path(database_path).resolve()
+        if not database_path.is_file():
+            raise FileNotFoundError(f"No database at {database_path}; create one with tfvp.Database(...)")
+        store = Store(database_path)
         try:
             saved, stored_queries = store.get_meta("definition"), store.queries()
         finally:
             store.close()
         if saved is None:
-            raise ValueError(f"{database} holds no project definition; create one with tfvp.Project(...)")
+            raise ValueError(f"{database_path} holds no definition; create one with tfvp.Database(...)")
         stored_attributes = {}
         for name, description in saved["attributes"].items():
             if name in attributes:
@@ -135,28 +164,29 @@ class DefinitionMixin:
                 stored_attributes[name] = rebuild(description)
             except ValueError as exc:
                 raise ValueError(f"Attribute {name!r}: {exc}. Pass it when opening: "
-                                 f"Project.open(database, attributes={{{name!r}: ...}})") from None
-        return cls(database, data_root=data_root or database.parent / saved["data_root"],
-                   queries={**stored_queries, **queries}, attributes={**stored_attributes, **attributes},
-                   layout=layout or saved["layout"], accept_changes=accept_changes, rcsb=rcsb,
-                   downloader=downloader)
+                                 f"Database.open(database_path, attributes={{{name!r}: ...}})") from None
+        return cls(database_path, data_root=data_root, queries={**stored_queries, **queries},
+                   attributes={**stored_attributes, **attributes}, layout=layout or saved["layout"],
+                   accept_changes=accept_changes, rcsb=rcsb, downloader=downloader)
 
     def config(self) -> dict:
-        """The project's definition, as stored in its database.
+        """The definition, as stored in the database.
 
-        Everything ``tfvp.Project(...)`` was given that defines the project
+        Everything ``tfvp.Database(...)`` was given that defines the database
         (run options such as file types and steps are arguments of each
-        ``update``). ``tfvp.Project(**project.config())`` defines the same
-        project again, so this is also how to change one thing: edit the
+        ``update``). ``tfvp.Database(**db.config())`` defines the same
+        database again, so this is also how to change one thing: edit the
         dict and pass it back.
 
         Returns:
-            ``{"database", "data_root", "queries", "attributes", "layout"}``:
-            absolute paths (``database`` is ``None`` in memory), the queries as RCSB Search API nodes (the JSON
+            ``{"database_path", "data_root", "queries", "attributes", "layout"}``:
+            absolute paths (``None`` for a database in memory or without a
+            data root), the queries as RCSB Search API nodes (the JSON
             rcsb.org shows), and each attribute in definition order as the
             object it was given as.
         """
-        return {"database": self.database and str(self.database), "data_root": str(self.data_root), "queries": dict(self.queries),
+        return {"database_path": self.database_path and str(self.database_path),
+                "data_root": self._data_root and str(self._data_root), "queries": dict(self.queries),
                 "attributes": dict(self.attributes), "layout": self.layout_template}
 
     def _shapes(self) -> dict[str, tuple[str, bool]]:
@@ -164,18 +194,19 @@ class DefinitionMixin:
         return {name: (level_of(value), many_of(value)) for name, value in self.attributes.items()}
 
     def __repr__(self) -> str:
-        return (f"Project({self.database and str(self.database)!r}, data_root={str(self.data_root)!r}, "
+        return (f"Database({self.database_path and str(self.database_path)!r}, "
+                f"data_root={self._data_root and str(self._data_root)!r}, "
                 f"queries={list(self.queries)}, attributes={self.attributes!r}, layout={self.layout_template!r})")
 
     def _apply_definition(self, accept_changes: bool) -> None:
         """Compare the definition with the database's, then record it."""
         stored_queries = self.store.queries()
         old = self.store.get_meta("definition")
-        new = settings_io.stored(self.data_root, self.layout_template, self.attributes,
-                                 self.database and self.database.parent)
+        new = settings_io.stored(self._data_root, self.layout_template, self.attributes,
+                                 self.database_path and self.database_path.parent)
         changes = settings_io.structural_changes(old, new, stored_queries, self.queries)
         if changes and not accept_changes:
-            raise SettingsChanged("The definition changes what this project was built with:\n  - "
+            raise SettingsChanged("The definition changes what this database was built with:\n  - "
                                   + "\n  - ".join(changes)
                                   + "\nUndo the changes, or pass accept_changes=True to apply them.")
         before = (old or {}).get("attributes", {})
@@ -199,15 +230,15 @@ class DefinitionMixin:
             {name: (level_of(value), column_type(value)) for name, value in self.attributes.items()}, stale)
         self.store.set_meta("definition", new)
 
-    def save(self, database: str | Path) -> Path:
-        """Copy the database to a file, e.g. to keep a project that lives in memory.
+    def save(self, database_path: str | Path) -> Path:
+        """Copy the database to a file, e.g. to keep one that lives in memory.
 
-        The project goes on using the database it has; reopen the copy with
-        ``Project.open(database)``. The data root is stored relative to the
-        new file.
+        This object goes on using the database it has; reopen the copy with
+        ``Database.open(database_path)``. The data root is stored relative to
+        the new file.
 
         Args:
-            database: The new database file; must not exist yet.
+            database_path: The new database file; must not exist yet.
 
         Returns:
             The file's absolute path.
@@ -217,7 +248,7 @@ class DefinitionMixin:
         """
         import sqlite3
 
-        target = Path(database).resolve()
+        target = Path(database_path).resolve()
         if target.exists():
             raise FileExistsError(f"{target} exists; choose a new file")
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -225,7 +256,7 @@ class DefinitionMixin:
         try:
             self.store.db.backup(copy)
             definition = self.store.get_meta("definition")
-            definition["data_root"] = settings_io.stored(self.data_root, "", {}, target.parent)["data_root"]
+            definition["data_root"] = settings_io.stored(self._data_root, "", {}, target.parent)["data_root"]
             with copy:
                 copy.execute("UPDATE meta SET value = ? WHERE key = 'definition'", (json.dumps(definition),))
         finally:

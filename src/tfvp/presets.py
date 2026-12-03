@@ -1,19 +1,17 @@
-"""Queries, attributes, reference sequences and the folder layout used by the Coronavirus Structural Task Force.
+"""Ready-made definitions: what the Coronavirus Structural Task Force searched and how it named folders.
 
-Example::
+Each preset is a dict of ``tfvp.Database`` arguments (queries, attributes and
+layout), so a database with it is::
 
     import tfvp
     from tfvp import presets
-    from tfvp.attributes import FastaMatch
 
-    project = tfvp.Project(
-        "influenza.sqlite", data_root="data",
-        queries=presets.queries("H1N1", "H3N2"),
-        attributes={"protein": FastaMatch(presets.fasta("H3N2")), **presets.attributes("gene")},
-        layout=presets.LAYOUT,
-    )
+    db = tfvp.Database("covid.sqlite", **presets.covid())
 
-Each function returns everything when called without names.
+Folders are ``pdb/<protein>/<query>/<entry>``, the protein named after the
+reference sequence (FASTA files shipped with tfvp) each entity matches best.
+Title, version, method and resolution are always stored. Pass ``data_root``
+as well, or later to ``Database.open``, to download and validate.
 """
 
 from __future__ import annotations
@@ -21,87 +19,45 @@ from __future__ import annotations
 from pathlib import Path
 
 FASTA_DIR = Path(__file__).parent / "fasta"
-# The task force's folders: pdb/<protein>/<taxonomy>/<entry>.
 LAYOUT = "pdb/{protein}/{query}/{entry}"
-
-_ORGANISM = "rcsb_entity_source_organism.taxonomy_lineage.name"
-_QUERIES = {
-    # (name, organism to match, organism to exclude)
-    "SARS-CoV": ("Severe acute respiratory syndrome-related coronavirus",
-                 "Severe acute respiratory syndrome coronavirus 2"),
-    "SARS-CoV-2": ("Severe acute respiratory syndrome coronavirus 2", "Octopus"),
-    "H1N1": ("H1N1", None),
-    "H3N2": ("H3N2", None),
-    "H5N1": ("H5N1", None),
-    "H5N8": ("H5N8", None),
-}
-_ATTRIBUTES = {
-    "gene": "uniprots.rcsb_uniprot_protein.gene.name.value",
-    "source_gene": "rcsb_entity_source_organism.rcsb_gene_name.value",
-    "common_names": "rcsb_polymer_entity.rcsb_macromolecular_names_combined.name",
-    "scientific_name": "rcsb_entity_source_organism.scientific_name",
-}
+LINEAGE = "rcsb_entity_source_organism.taxonomy_lineage.name"
 
 
-def _pick(available: dict, names: tuple[str, ...], kind: str) -> list[str]:
-    unknown = [name for name in names if name not in available]
-    if unknown:
-        raise KeyError(f"No preset {kind} {', '.join(map(repr, unknown))}; choose from {', '.join(available)}")
-    return list(names or available)
-
-
-def queries(*names: str) -> dict:
-    """RCSB queries for the organisms the task force followed.
-
-    Each matches the polymer entities whose source organism's taxonomy
-    lineage has the name; SARS-CoV excludes SARS-CoV-2.
-
-    Args:
-        *names: Any of ``SARS-CoV``, ``SARS-CoV-2``, ``H1N1``, ``H3N2``,
-            ``H5N1`` and ``H5N8``; none for all.
-
-    Returns:
-        ``{name: rcsbapi.search.AttributeQuery}``, ready for ``Project(queries=...)``.
-    """
+def _organism(name: str, without: str | None = None):
     from rcsbapi.search import AttributeQuery
 
-    chosen = {}
-    for name in _pick(_QUERIES, names, "query"):
-        organism, excluded = _QUERIES[name]
-        query = AttributeQuery(_ORGANISM, "exact_match", organism)
-        if excluded:
-            query = query & ~AttributeQuery(_ORGANISM, "exact_match", excluded)
-        chosen[name] = query
-    return chosen
+    query = AttributeQuery(LINEAGE, "exact_match", name)
+    return query & ~AttributeQuery(LINEAGE, "exact_match", without) if without else query
 
 
-def attributes(*names: str) -> dict:
-    """RCSB fields the task force recorded for each polymer entity.
+def _definition(queries: dict, fasta: list[str]) -> dict:
+    from tfvp.attributes import FastaMatch
 
-    Title, revision, method, dates and the deposited resolution are always
-    stored, so they are not among these.
+    return {"queries": queries, "attributes": {"protein": FastaMatch([FASTA_DIR / name for name in fasta])},
+            "layout": LAYOUT}
 
-    Args:
-        *names: Any of ``gene`` (UniProt gene names), ``source_gene`` (the
-            depositors' gene names), ``common_names`` (the entity's names)
-            and ``scientific_name`` (of the source organism); none for all.
+
+def covid() -> dict:
+    """SARS-CoV and SARS-CoV-2, as the task force followed them.
 
     Returns:
-        ``{name: tfvp.attributes.RcsbAttribute}``, ready for ``Project(attributes=...)``.
+        ``{"queries", "attributes", "layout"}``: the queries ``SARS-CoV``
+        (SARS-related coronaviruses except SARS-CoV-2) and ``SARS-CoV-2``,
+        proteins named after ``SARS-CoV.fasta`` and ``SARS-CoV-2.fasta``.
     """
-    from tfvp.attributes import RcsbAttribute
+    return _definition(
+        {"SARS-CoV": _organism("Severe acute respiratory syndrome-related coronavirus",
+                               without="Severe acute respiratory syndrome coronavirus 2"),
+         "SARS-CoV-2": _organism("Severe acute respiratory syndrome coronavirus 2", without="Octopus")},
+        ["SARS-CoV.fasta", "SARS-CoV-2.fasta"])
 
-    return {name: RcsbAttribute(_ATTRIBUTES[name]) for name in _pick(_ATTRIBUTES, names, "attribute")}
 
-
-def fasta(*names: str) -> list[Path]:
-    """Reference sequences, one FASTA record per protein, for ``FastaMatch``.
-
-    Args:
-        *names: Any of ``SARS-CoV``, ``SARS-CoV-2`` and ``H3N2``; none for all.
+def influenza() -> dict:
+    """The influenza A subtypes H1N1, H3N2, H5N1 and H5N8.
 
     Returns:
-        The FASTA files' paths.
+        ``{"queries", "attributes", "layout"}``: one query per subtype,
+        proteins named after ``H3N2.fasta`` (the only influenza reference
+        shipped; its proteins also match the other subtypes').
     """
-    available = {path.stem: path for path in sorted(FASTA_DIR.glob("*.fasta"))}
-    return [available[name] for name in _pick(available, names, "FASTA file")]
+    return _definition({name: _organism(name) for name in ("H1N1", "H3N2", "H5N1", "H5N8")}, ["H3N2.fasta"])

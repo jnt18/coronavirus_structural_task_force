@@ -2,7 +2,7 @@
 
 A query is an rcsb-api search query (``AttributeQuery(...) & TextQuery(...)``)
 or the JSON that rcsb.org shows under "Search API" for an advanced search;
-both become the same search node, which is stored in the project database.
+both become the same search node, which is stored in the database.
 ``search`` adds the date window (initial release or latest revision within
 the range) and always returns polymer entities, which per-entity attributes
 need. Paging and sorting options of copied JSON are ignored;

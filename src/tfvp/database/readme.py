@@ -25,12 +25,12 @@ class Readme:
         self.step_classes = dict(step_classes)
         self.links = LinkChecker() if check_links else _NoLinks()
 
-    def write(self, project, entry: dict) -> Path | None:
+    def write(self, db, entry: dict) -> Path | None:
         """Write one entry's README.
 
         Args:
-            project: The project.
-            entry: The entry, as ``project._entries`` returns it.
+            db: The database.
+            entry: The entry, as ``db._entries`` returns it.
 
         Returns:
             The README path, or None if the entry has no folder.
@@ -39,9 +39,9 @@ class Readme:
         from tfvp.validate.orchestrator import find_structure_files
         from tfvp.validate.readme import README_NAME, render_readme
 
-        if not entry["path"] or not (project.data_root / entry["path"]).is_dir():
+        if not entry["path"] or not (db.data_root / entry["path"]).is_dir():
             return None
-        directory = project.data_root / entry["path"]
+        directory = db.data_root / entry["path"]
         target = Entry(pdb_id=entry["id"], path=directory, exp_method=entry["method"],
                        files=find_structure_files(directory))
         text = render_readme(target, target.load_summary(), self.step_classes, self.links,

@@ -25,7 +25,7 @@ class SearchMixin:
         names = list(self.queries) if queries == "all" else list(queries)
         unknown = set(names) - set(self.queries)
         if unknown:
-            raise ValueError(f"Unknown queries {sorted(unknown)}; the project has {list(self.queries)}")
+            raise ValueError(f"Unknown queries {sorted(unknown)}; the database has {list(self.queries)}")
         windows = {}
         for name in names:
             covered = self.store.coverage(name)
@@ -122,14 +122,16 @@ class SearchMixin:
             path = entry_path(self.layout_template, entry)
             if path == entry["path"]:
                 continue
-            old, new = (self.data_root / entry["path"]) if entry["path"] else None, self.data_root / path
+            root = self._data_root  # without one nothing was downloaded, so there is nothing to move
+            old = root / entry["path"] if root is not None and entry["path"] else None
             if old is not None and old.exists():
+                new = root / path
                 if new.exists():
                     warnings.warn(f"Cannot move {entry['id']} to {path}: folder exists; kept {entry['path']}")
                     continue
                 new.parent.mkdir(parents=True, exist_ok=True)
                 shutil.move(str(old), str(new))
-                _remove_empty_parents(old.parent, self.data_root)
+                _remove_empty_parents(old.parent, root)
             self.store.set_path(entry["id"], path)
             changed += 1
         return changed

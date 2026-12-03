@@ -1,6 +1,6 @@
-"""SQLite storage for a project (``tfvp.sqlite``).
+"""SQLite storage for a database (``tfvp.sqlite``).
 
-The database is the project's source of truth: which entries and entities
+The database is the source of truth: which entries and entities
 the queries matched, their metadata and attributes, which date ranges each query
 has covered, the state of every downloaded file and the outcome of every
 validation step. All dates are ISO text (``YYYY-MM-DD``); timestamps are UTC
@@ -48,7 +48,7 @@ MIGRATIONS = [
         version TEXT,                -- "major.minor" revision
         emdb_ids TEXT,               -- JSON list
         has_experimental_data INTEGER,
-        path TEXT,                   -- folder relative to the project root
+        path TEXT,                   -- folder relative to the data root
         superseded_by TEXT,
         added TEXT NOT NULL,
         updated TEXT NOT NULL
@@ -139,7 +139,7 @@ MIGRATIONS = [
     );
     """,
     """
-    -- What is known about entities is up to the project's attributes: the entity
+    -- What is known about entities is up to the database's attributes: the entity
     -- table only links entities to entries; values live in entity_attribute and
     -- (for entry-level attributes) entry_attribute.
     ALTER TABLE entity DROP COLUMN polymer_type;
@@ -228,7 +228,7 @@ def gaps(ranges: Iterable[tuple[str | None, str]]) -> list[tuple[str, str]]:
 
 
 class Store:
-    """Connection to a project's SQLite database.
+    """Connection to the SQLite file behind a ``tfvp.Database``.
 
     Args:
         path: Database file; created with the current schema if missing.
@@ -588,11 +588,11 @@ class Store:
         return list(entries.values())
 
     def set_path(self, entry_id: str, path: str) -> None:
-        """Store an entry's folder (relative to the project root).
+        """Store an entry's folder (relative to the data root).
 
         Args:
             entry_id: Entry ID.
-            path: Folder relative to the project root.
+            path: Folder relative to the data root.
         """
         with self.db:
             self.db.execute("UPDATE entry SET path = ? WHERE id = ?", (path, entry_id))

@@ -1,0 +1,80 @@
+"""``Database``: the definition of what to validate, and running it.
+
+Define a database once; this creates its SQLite file, which stores the
+definition::
+
+    import tfvp
+    from rcsbapi.search import AttributeQuery
+
+    sars2 = AttributeQuery("rcsb_entity_source_organism.taxonomy_lineage.name", "exact_match",
+                           "Severe acute respiratory syndrome coronavirus 2")
+    db = tfvp.Database("sars.sqlite", queries={"SARS-CoV-2": sars2})
+    db.update(start="beginning")   # search only
+    db = tfvp.Database.open("sars.sqlite", data_root="data")
+    db.update(download=True, validate=True)
+
+Reopen it later with ``tfvp.Database.open("sars.sqlite")``. To change the
+definition, call ``tfvp.Database`` again with the full definition:
+additions (a query, an attribute) just apply; changing or removing what is
+already stored raises ``SettingsChanged`` unless ``accept_changes=True``.
+
+Run options (file types, validation steps, step options) are arguments of
+``update``. Every run can be interrupted and started again: files that were
+downloaded and steps that were validated (for the entry's current revision)
+are not repeated. Downloads run in a background thread with their own event
+loop, so runs work in Jupyter notebooks as well as in scripts.
+"""
+
+from tfvp.database.definition import (ALL_STEPS, DEFAULT_ATTRIBUTES, DEFAULT_LAYOUT, NO_OPTIONS, DefinitionMixin,
+                                      MissingDataRoot, SettingsChanged)
+from tfvp.database.files import FilesMixin
+from tfvp.database.results import ResultsMixin
+from tfvp.database.run import RunMixin
+from tfvp.database.search import SearchMixin
+from tfvp.database.validation import ValidationMixin
+from tfvp.database.website import WebsiteMixin
+
+__all__ = ["ALL_STEPS", "DEFAULT_ATTRIBUTES", "DEFAULT_LAYOUT", "NO_OPTIONS", "Database", "MissingDataRoot",
+           "SettingsChanged"]
+
+
+class Database(DefinitionMixin, SearchMixin, FilesMixin, ValidationMixin, RunMixin, ResultsMixin,
+               WebsiteMixin):
+    """Define a database, creating its SQLite file if it does not exist.
+
+    The definition is stored in the file; later sessions reopen it with
+    ``Database.open(database_path)``. Paths are relative to the current
+    working directory.
+
+    Args:
+        database_path: The SQLite file (created if missing). ``None`` (the
+            default) keeps the database in memory, for trying things out: it
+            is gone when Python exits unless copied to a file with ``save``.
+        queries: ``{name: query}``, all queries of the database. A query is an
+            rcsb-api search query (``rcsbapi.search.AttributeQuery(...) &
+            TextQuery(...)``), a JSON file as copied from "Search API" on
+            rcsb.org, or that JSON as a dict.
+        data_root: Folder for the downloaded data and validation results:
+            one folder per entry, as given by ``layout``. Stored relative to
+            the database file. Only downloading and validating need it, so it
+            can be given later, to ``Database.open``; without it, the stored
+            one is kept.
+        attributes: ``{name: attribute}`` stored for every polymer entity
+            (or entry, for entry-level attributes) and usable in ``layout``.
+            An attribute is an object with a ``compute`` method, such as
+            ``tfvp.attributes.UniProtMatch()``,
+            ``RcsbAttribute("rcsb_entity_source_organism.ncbi_scientific_name")``
+            or your own class (see ``tfvp.attributes``). They are computed
+            in this order; each sees the values of those before it.
+        layout: Folder template over the attributes and ``entry``, ``query``,
+            ``method`` and ``year`` (see ``tfvp.layout``).
+        accept_changes: Apply structural changes to an existing database
+            instead of raising ``SettingsChanged``.
+        rcsb: Factory for the RCSB client; replaceable for testing.
+        downloader: Factory ``(connections) -> Downloader``; replaceable for testing.
+
+    Raises:
+        SettingsChanged: If the definition changes what the database was built
+            with and ``accept_changes`` is not set. The message lists the changes.
+    """
+

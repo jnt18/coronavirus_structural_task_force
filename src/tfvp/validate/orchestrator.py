@@ -25,7 +25,7 @@ the readme step renders README.md from it, so running more steps later and
 re-running the readme keeps earlier results. AUSPEX and Haruspex run in
 Docker containers that are started once per batch.
 
-``tfvp.Project.update`` runs them; see ``tfvp.project.validation``.
+``tfvp.Database.update`` runs them; see ``tfvp.database.validation``.
 """
 
 from __future__ import annotations

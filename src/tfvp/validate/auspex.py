@@ -115,8 +115,8 @@ def parse_report(stdout: str) -> dict:
         stdout: AUSPEX's standard output.
 
     Returns:
-        ``{"ice_ring_scores": [{"resolution": "3.95-3.81", "score": 0.01}, ...],
-        "ice_ring_score_type": ..., "nemo_count": ...}``. The score type is
+        ``{"ice_ring_scores": [...], "ice_ring_score_type": ..., "nemo_count": ...}``,
+        each score as ``{"resolution": "3.95-3.81", "score": 0.01}``. The score type is
         ``"helcaraxe"`` (0 = no ice ring, 1 = significant ice ring),
         ``"icefinder"`` (unbounded; used when Helcaraxe is disabled) or
         ``None``; ``nemo_count`` is ``None`` if NEMO detection did not run.

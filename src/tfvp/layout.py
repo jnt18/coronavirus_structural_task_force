@@ -1,4 +1,4 @@
-"""Folder layout: where each entry's files go, relative to the project root.
+"""Folder layout: where each entry's files go, relative to the data root.
 
 The layout is a ``str.format`` template over these fields:
 
@@ -9,7 +9,7 @@ The layout is a ``str.format`` template over these fields:
 ``year``    Release year
 =========== ===========================================================
 
-plus one field per attribute of the project: the values of the entry's
+plus one field per attribute of the database: the values of the entry's
 entities, sorted, ``-``-joined (``none`` if there are none).
 
 Examples: ``"{query}/{protein}/{entry}"`` (the default, with a ``protein``
@@ -65,7 +65,7 @@ def check_template(template: str, attributes=()) -> None:
 
     Args:
         template: Layout template.
-        attributes: Names of the project's attributes.
+        attributes: Names of the database's attributes.
 
     Raises:
         ValueError: Naming the unknown fields.
@@ -80,7 +80,7 @@ def check_template(template: str, attributes=()) -> None:
 
 
 def entry_path(layout: str, entry: dict) -> str:
-    """Folder of an entry, relative to the project root.
+    """Folder of an entry, relative to the data root.
 
     Args:
         layout: Template string.
@@ -90,7 +90,7 @@ def entry_path(layout: str, entry: dict) -> str:
         A relative POSIX path.
 
     Raises:
-        ValueError: If the result is empty, absolute or leaves the project.
+        ValueError: If the result is empty, absolute or leaves the data root.
     """
     path = layout.format(**fields(entry))
     path = PurePosixPath(str(path))

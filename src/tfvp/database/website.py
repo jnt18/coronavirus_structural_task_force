@@ -1,4 +1,4 @@
-"""The table of insidecorona.net/our-database, built from the project."""
+"""The table of insidecorona.net/our-database, built from the database."""
 
 from __future__ import annotations
 
@@ -89,17 +89,18 @@ def _write(table, path: Path) -> None:
     if path.suffix.lower() == ".json":
         temporary.write_text(json.dumps(table.to_dicts(), indent=1), encoding="utf-8")
     elif path.suffix.lower() in (".db", ".sqlite", ".sqlite3"):
-        db = sqlite3.connect(temporary)
-        with db:
-            db.execute(WEBSITE_SCHEMA)
-            db.executemany(f"INSERT INTO stats VALUES ({', '.join('?' * len(WEBSITE_COLUMNS))})", table.rows())
-        db.close()
+        connection = sqlite3.connect(temporary)
+        with connection:
+            connection.execute(WEBSITE_SCHEMA)
+            connection.executemany(f"INSERT INTO stats VALUES ({', '.join('?' * len(WEBSITE_COLUMNS))})",
+                                   table.rows())
+        connection.close()
     else:
         raise ValueError(f"Unknown website format {path.suffix!r}; use .json, .db, .sqlite or .sqlite3")
     temporary.replace(path)
 
 
-def _source_values(project, entries: list[dict], source: str) -> dict[str, object]:
+def _source_values(db, entries: list[dict], source: str) -> dict[str, object]:
     """``{entry_id: value}`` for a source (see ``website``)."""
     if not source:
         return {}
@@ -107,13 +108,13 @@ def _source_values(project, entries: list[dict], source: str) -> dict[str, objec
         return {e["id"]: " / ".join(e["queries"]) or None for e in entries}
     if source in ENTRY_FIELDS:
         return {e["id"]: e[source] for e in entries}
-    if source in project.attributes:
+    if source in db.attributes:
         return {e["id"]: " / ".join(e["attributes"][source]) or None for e in entries}
     try:
-        frame = project.metrics([source])
+        frame = db.metrics([source])
     except ValueError as exc:
         raise ValueError(f"{source!r} is not an entry field ({', '.join(ENTRY_FIELDS)}), 'query', an attribute "
-                         f"({', '.join(project.attributes) or 'none'}) or a metric: {exc}") from None
+                         f"({', '.join(db.attributes) or 'none'}) or a metric: {exc}") from None
     return dict(zip(frame["id"].to_list(), frame[source].to_list()))
 
 

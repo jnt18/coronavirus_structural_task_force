@@ -140,7 +140,7 @@ def render_readme(entry, summary, step_classes, links: LinkChecker,
         summary: Its ``validation_summary.json`` content.
         step_classes: ``{name: ValidationStep class}`` of the steps to report on.
         links: Link checker used before writing any external link.
-        overview: ``{label: text}`` for the Overview section (``tfvp.project.readme``
+        overview: ``{label: text}`` for the Overview section (``tfvp.database.readme``
             fills it from the database). Empty: the protein and organism are
             taken from the folder names (``pdb/<protein>/<organism>/<id>``).
 
